@@ -43,14 +43,19 @@ add_library(nl-udp STATIC
 target_link_libraries(nl-udp PRIVATE nl-socket)
 target_include_directories(nl-udp PUBLIC ${NL_INCLUDE_DIRS})
 
-add_executable(nl-tcpserver src/tcp/demo_tcpserver.cpp)
+add_executable(raw-socket-tcpserver examples/tcp/raw/server.cpp)
+add_executable(raw-socket-tcpclient examples/tcp/raw/client.cpp)
+add_executable(raw-socket-udpserver examples/udp/raw/server.cpp)
+add_executable(raw-socket-udpclient examples/udp/raw/client.cpp)
+
+add_executable(nl-tcpserver examples/tcp/wrapper/server.cpp)
 target_link_libraries(nl-tcpserver PRIVATE nl-tcp)
 
-add_executable(nl-tcpclient src/tcp/demo_tcpclient.cpp)
+add_executable(nl-tcpclient examples/tcp/wrapper/client.cpp)
 target_link_libraries(nl-tcpclient PRIVATE nl-tcp)
 
-add_executable(nl-udpserver src/udp/demo_udpserver.cpp)
+add_executable(nl-udpserver examples/udp/wrapper/server.cpp)
 target_link_libraries(nl-udpserver PRIVATE nl-udp)
 
-add_executable(nl-udpclient src/udp/demo_udpclient.cpp)
+add_executable(nl-udpclient examples/udp/wrapper/client.cpp)
 target_link_libraries(nl-udpclient PRIVATE nl-udp)
