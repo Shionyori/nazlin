@@ -36,6 +36,11 @@ public:
     size_t writableBytes() const { return buffer.size() - writeIndex; }
     size_t prependBytes() const { return readIndex; }
 
+    const char* findCRLF(const char* start) const; // 查找 CRLF 的位置（回车+换行，\r\n，它是 HTTP 请求/响应头的分隔标记）
+    const char* findCRLF() const;
+    void retrieveUntil(const char* end); // 取出数据直到 end 指针所指的位置
+    std::string retrieveAsString(size_t len); // 取出长度为 len 的数据并返回为字符串
+
 private:
     void makeSpace(size_t len);
 };
