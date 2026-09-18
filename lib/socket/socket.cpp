@@ -1,5 +1,9 @@
 #include "socket.h"
 
+#include <cerrno>
+#include <cstring>
+#include <iostream>
+
 namespace nl {
 
 Socket::Socket() : sockfd(-1) {}
@@ -23,8 +27,21 @@ Socket& Socket::operator=(Socket&& other) {
 
 bool Socket::create(int domain, int type, int protocol) 
 {
-    sockfd = socket(domain, type, protocol);
-    return sockfd >= 0;
+    sockfd = ::socket(domain, type, protocol);
+    if (sockfd < 0)
+    {
+        std::cerr << "socket() failed: " << std::strerror(errno) << std::endl;
+        return false;
+    }
+
+    // 允许绑定处于 TIME_WAIT 的地址，避免服务器重启时 bind 失败
+    int opt = 1;
+    if (::setsockopt(sockfd, SOL_SOCKET, SO_REUSEADDR, &opt, sizeof(opt)) < 0)
+    {
+        std::cerr << "setsockopt(SO_REUSEADDR) failed: " << std::strerror(errno) << std::endl;
+        // 设置失败不致命，继续使用该套接字
+    }
+    return true;
 }
 
 bool Socket::bind(const std::string& ip, int port)
