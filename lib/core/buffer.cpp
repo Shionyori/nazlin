@@ -117,3 +117,23 @@ void Buffer::makeSpace(size_t len)
         writeIndex = readable;
     }
 }
+
+const char* Buffer::findCRLF(const char* start) const {
+    const char* crlf = std::search(start, buffer.data() + writeIndex, "\r\n", "\r\n" + 2);
+    return crlf == buffer.data() + writeIndex ? nullptr : crlf;
+}
+
+const char* Buffer::findCRLF() const {
+    return findCRLF(peek());
+}
+
+void Buffer::retrieveUntil(const char* end) {
+    size_t len = end - peek();
+    retrieve(len);
+}
+
+std::string Buffer::retrieveAsString(size_t len) {
+    std::string result(peek(), len);
+    retrieve(len);
+    return result;
+}

@@ -11,6 +11,7 @@ set(NL_INCLUDE_DIRS
     ${CMAKE_CURRENT_SOURCE_DIR}/lib/socket
     ${CMAKE_CURRENT_SOURCE_DIR}/lib/tcp
     ${CMAKE_CURRENT_SOURCE_DIR}/lib/udp
+    ${CMAKE_CURRENT_SOURCE_DIR}/lib/http
 )
 
 add_library(nl-core STATIC
@@ -43,19 +44,31 @@ add_library(nl-udp STATIC
 target_link_libraries(nl-udp PRIVATE nl-socket)
 target_include_directories(nl-udp PUBLIC ${NL_INCLUDE_DIRS})
 
+add_library(nl-http STATIC
+    lib/http/httprequest.cpp
+    lib/http/httpresponse.cpp
+    lib/http/httpcontext.cpp
+    lib/http/httpserver.cpp
+)
+target_link_libraries(nl-http PRIVATE nl-core nl-tcp)
+target_include_directories(nl-http PUBLIC ${NL_INCLUDE_DIRS})
+
 add_executable(raw-socket-tcpserver examples/tcp/raw/server.cpp)
 add_executable(raw-socket-tcpclient examples/tcp/raw/client.cpp)
 add_executable(raw-socket-udpserver examples/udp/raw/server.cpp)
 add_executable(raw-socket-udpclient examples/udp/raw/client.cpp)
 
-add_executable(nl-tcpserver examples/tcp/wrapper/server.cpp)
-target_link_libraries(nl-tcpserver PRIVATE nl-tcp)
+add_executable(tcpserver examples/tcp/wrapper/server.cpp)
+target_link_libraries(tcpserver PRIVATE nl-tcp)
 
-add_executable(nl-tcpclient examples/tcp/wrapper/client.cpp)
-target_link_libraries(nl-tcpclient PRIVATE nl-tcp)
+add_executable(tcpclient examples/tcp/wrapper/client.cpp)
+target_link_libraries(tcpclient PRIVATE nl-tcp)
 
-add_executable(nl-udpserver examples/udp/wrapper/server.cpp)
-target_link_libraries(nl-udpserver PRIVATE nl-udp)
+add_executable(udpserver examples/udp/wrapper/server.cpp)
+target_link_libraries(udpserver PRIVATE nl-udp)
 
-add_executable(nl-udpclient examples/udp/wrapper/client.cpp)
-target_link_libraries(nl-udpclient PRIVATE nl-udp)
+add_executable(udpclient examples/udp/wrapper/client.cpp)
+target_link_libraries(udpclient PRIVATE nl-udp)
+
+add_executable(httpserver examples/http/server.cpp)
+target_link_libraries(httpserver PRIVATE nl-http)

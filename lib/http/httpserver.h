@@ -1,0 +1,53 @@
+#pragma once
+
+#include <cstddef>
+#include <functional>
+#include <map>
+#include <memory>
+#include <mutex>
+#include <string>
+#include <unordered_map>
+
+#include "httpcontext.h"
+#include "httprequest.h"
+#include "httpresponse.h"
+#include "tcpserver.h"
+
+class HttpServer {
+public:
+    using HttpCallback = std::function<void(const HttpRequest&, HttpResponse&)>;
+
+private:
+    TcpServer server_;
+    HttpCallback httpCallback_;
+    std::map<std::string, HttpCallback> routeCallbacks_; // 路由回调映射，key 为路由路径
+
+    // 连接上下文映射（key 为连接指针，value 为对应的 HttpContext）
+    std::unordered_map<Connection*, std::shared_ptr<HttpContext>> connectionContexts_;
+    // 不同连接跑在各自的 ioLoop 线程，会并发访问上面的 map，必须加锁
+    std::mutex contextMutex_;
+
+public:
+    HttpServer(size_t threadNum = 0);
+    ~HttpServer();
+
+    void setHttpCallback(const HttpCallback& cb) {
+        httpCallback_ = cb;
+    }
+
+    // 约定在 start() 之前注册路由，避免运行时并发修改
+    void addRouteCallback(const std::string& route, const HttpCallback& cb) {
+        routeCallbacks_[route] = cb;
+    }
+
+    bool start(const std::string& ip, int port);
+    void run();
+
+private:
+    void onConnection(Connection* conn);
+    void onMessage(Connection* conn, Buffer* buf);
+    void onClose(Connection* conn);
+
+    // 处理一个连接上缓冲区里所有已完整的请求（支持 pipelining）
+    void handleRequest(Connection* conn, const std::shared_ptr<HttpContext>& context, Buffer* buffer);
+};
