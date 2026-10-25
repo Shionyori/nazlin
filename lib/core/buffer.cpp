@@ -58,6 +58,9 @@ ssize_t Buffer::readFd(int fd, int* savedErrno)
     return n;
 }
 
+// 若对端已关闭连接，继续写会触发 SIGPIPE 信号（默认终止进程）
+// 为了保持 Buffer 与 socket 解耦，这里不做优化
+// 建议在更上层使用 Socket::send() 重新实现相关逻辑，加上 MSG_NOSIGNAL 以禁用 SIGPIPE 信号
 ssize_t Buffer::writeFd(int fd, int* savedErrno)
 {
     ssize_t n = ::write(fd, peek(), readableBytes());

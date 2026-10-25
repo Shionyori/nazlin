@@ -111,17 +111,16 @@ void Connection::handleWrite()
     {
         return;
     }
-
-    int savedErrno = 0;
-    const ssize_t n = outputBuffer.writeFd(socket.getFd(), &savedErrno);
+    const ssize_t n = socket.send(outputBuffer.peek(), outputBuffer.readableBytes(), MSG_NOSIGNAL);
     if (n < 0)
     {
-        if (savedErrno != EAGAIN && savedErrno != EWOULDBLOCK)
+        if (errno != EAGAIN && errno != EWOULDBLOCK)
         {
             handleClose();
         }
         return;
     }
+    outputBuffer.retrieve(n);
 
     if (outputBuffer.readableBytes() == 0)
     {
@@ -160,7 +159,7 @@ void Connection::sendInLoop(const char* data, size_t len)
 
     if ((channel->getEvents() & EPOLLOUT) == 0 && outputBuffer.readableBytes() == 0)
     {
-        const ssize_t n = socket.send(data, len, 0);
+        const ssize_t n = socket.send(data, len);
         if (n >= 0)
         {
             const size_t sent = static_cast<size_t>(n);
