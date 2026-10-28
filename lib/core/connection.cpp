@@ -4,6 +4,9 @@
 #include <sys/epoll.h>
 #include <sys/socket.h>
 
+#include <iostream>
+#include <cstring>
+
 Connection::Connection(EventLoop* loop_, Socket&& socket_)
     : loop(loop_),
       socket(std::move(socket_)),
@@ -14,6 +17,7 @@ Connection::Connection(EventLoop* loop_, Socket&& socket_)
 {
     channel->setReadCallback([this]() { handleRead(); });
     channel->setWriteCallback([this]() { handleWrite(); });
+    channel->setErrorCallback([this]() { handleError(); });
 }
 
 Connection::~Connection() = default;
@@ -148,6 +152,22 @@ void Connection::handleClose()
     {
         closeCallback(this);
     }
+}
+
+void Connection::handleError()
+{
+    int err = 0;
+    socklen_t len = sizeof(err);
+    if (getsockopt(socket.getFd(), SOL_SOCKET, SO_ERROR, &err, &len) == 0 && err != 0)
+    {
+        std::cerr << "Connection error: " << strerror(err) << std::endl;
+    }
+    else
+    {
+        std::cerr << "Connection error: HUP" << std::endl;
+    }
+
+    handleClose();
 }
 
 void Connection::sendInLoop(const char* data, size_t len)

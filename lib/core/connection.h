@@ -52,6 +52,7 @@ private:
     void handleRead();
     void handleWrite();
     void handleClose();
+    void handleError();
 
     void sendInLoop(const char* data, size_t len);
 
