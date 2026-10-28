@@ -17,6 +17,7 @@ private:
 
     std::function<void()> readCallback;
     std::function<void()> writeCallback;
+    std::function<void()> errorCallback;
 
 public:
     Channel(int fd, Socket* sock = nullptr) : fd(fd), socket(sock), events(0), revents(0) {}
@@ -39,14 +40,7 @@ public:
 
     void setReadCallback(const std::function<void()>& cb) { readCallback = cb; }
     void setWriteCallback(const std::function<void()>& cb) { writeCallback = cb; }
+    void setErrorCallback(const std::function<void()>& cb) { errorCallback = cb; }
     
-
-    void handleEvent() {
-        if ((revents & EPOLLIN) && readCallback) {
-            readCallback();
-        }
-        if ((revents & EPOLLOUT) && writeCallback) {
-            writeCallback();
-        }
-    }
+    void handleEvent();
 };

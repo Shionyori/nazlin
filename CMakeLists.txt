@@ -16,7 +16,7 @@ set(NL_INCLUDE_DIRS
 
 add_library(nl-core STATIC
     lib/core/buffer.cpp
-    lib/core/channel.h
+    lib/core/channel.cpp
     lib/core/connection.cpp
     lib/core/eventloop.cpp
     lib/core/eventloopthread.cpp
