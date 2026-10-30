@@ -76,12 +76,21 @@ void TcpServer::handleAccept()
         connection->setCloseCallback([this](Connection* conn) { onClose(conn); });
 
         // 先存储，再建立连接，避免回调期间查不到该连接
-        Connection* connPtr = connection.get();
-        connections[clientFd] = connection;
+        {
+            // 保护 connections 表，防止多线程访问冲突
+            std::lock_guard<std::mutex> lock(connectionsMutex);
+            connections[clientFd] = connection;
+        }
 
         // 在所属 ioLoop 线程中建立连接（注册事件，调用用户回调）
-        ioLoop->runInLoop([connPtr]() { connPtr->connectEstablished(); });
-        
+        std::weak_ptr<Connection> weakConn = connection;
+        ioLoop->runInLoop([weakConn]() {
+            if (auto conn = weakConn.lock())
+            {
+                conn->connectEstablished();
+            }
+        });
+
     }
 }
 
@@ -104,14 +113,16 @@ void TcpServer::onMessage(Connection* conn, Buffer* buffer)
 void TcpServer::onClose(Connection* conn)
 {
     int fd = conn->fd();
+    EventLoop* ioLoop = conn->getLoop(); // 获取连接所属的 ioLoop
 
     if (closeCallback)
     {
         closeCallback(conn);
     }
 
-    // 不能在 Connection 自己的关闭回调栈里直接销毁自身对象
-    mainloop.queueInLoop([this, fd]() {
+    // 连接的关闭操作应该在它所属的 ioLoop 中进行，而非 mainloop，避免跨线程操作
+    ioLoop->queueInLoop([this, fd]() {
+        std::lock_guard<std::mutex> lock(connectionsMutex);
         connections.erase(fd);
     });
 }

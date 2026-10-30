@@ -45,41 +45,56 @@ void Connection::connectDestroyed()
 
 void Connection::send(const std::string& data)
 {
-    if (state != State::Connected)
-    {
-        return;
-    }
-
+    // 如果当前线程是 EventLoop 所在的线程，直接调用 sendInLoop 发送数据
     if (loop->isInLoopThread())
     {
         sendInLoop(data.data(), data.size());
         return;
     }
 
-    loop->runInLoop([this, data]() { sendInLoop(data.data(), data.size()); });
+    // 如果直接捕获 this 指针，它可能在调用前就因为 Connection 对象的销毁而悬空
+    // 所以这里用 weak_ptr 来避免悬空指针问题
+    auto weak = weak_from_this();
+    loop->runInLoop([weak, data]() {
+        if (auto self = weak.lock()) // 如果 Connection 对象存在，就会创建一个 shared_ptr
+        {
+            // 再由这个 shared_ptr 调用 sendInLoop()
+            self->sendInLoop(data.data(), data.size());
+        }
+    });
 }
 
 void Connection::shutdown()
 {
-    if (state == State::Connected)
+    if (loop->isInLoopThread())
     {
-        setState(State::Disconnecting);
-        if (loop->isInLoopThread())
+        shutdownInLoop();
+        return;
+    }
+
+    // 同上，使用 weak_ptr 避免跨线程访问已销毁的连接
+    auto weak = weak_from_this();
+    loop->runInLoop([weak]() {
+        if (auto self = weak.lock())
         {
-            if (outputBuffer.readableBytes() == 0)
-            {
-                ::shutdown(socket.getFd(), SHUT_WR);
-            }
+            self->shutdownInLoop();
         }
-        else
-        {
-            loop->runInLoop([this]() {
-                if (outputBuffer.readableBytes() == 0)
-                {
-                    ::shutdown(socket.getFd(), SHUT_WR);
-                }
-            });
-        }
+    });
+}
+
+// 关闭连接全部放到在所属的 ioLoop 线程中进行，避免跨线程操作
+void Connection::shutdownInLoop()
+{
+    if (state != State::Connected)
+    {
+        return;
+    }
+
+    setState(State::Disconnecting);
+
+    if (outputBuffer.readableBytes() == 0)
+    {
+        ::shutdown(socket.getFd(), SHUT_WR);
     }
 }
 
@@ -172,7 +187,7 @@ void Connection::handleError()
 
 void Connection::sendInLoop(const char* data, size_t len)
 {
-    if (state == State::Disconnected)
+    if (state != State::Connected)
     {
         return;
     }

@@ -11,7 +11,7 @@
 
 using namespace nl;
 
-class Connection {
+class Connection : public std::enable_shared_from_this<Connection> {
 public:
     using ConnectionCallback = std::function<void(Connection*)>;
     using MessageCallback = std::function<void(Connection*, Buffer*)>;
@@ -24,6 +24,9 @@ public:
     Connection& operator=(const Connection&) = delete;
 
     int fd() const { return socket.getFd(); }
+    EventLoop* getLoop() const { return loop; }
+
+    // 仅应在连接所属的 ioLoop 线程调用
     bool connected() const { return state == State::Connected; }
 
     void setConnectionCallback(const ConnectionCallback& cb) { connectionCallback = cb; }
@@ -55,6 +58,7 @@ private:
     void handleError();
 
     void sendInLoop(const char* data, size_t len);
+    void shutdownInLoop();
 
 private:
     EventLoop* loop;
