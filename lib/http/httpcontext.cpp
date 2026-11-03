@@ -3,50 +3,55 @@
 #include <algorithm>
 
 bool HttpContext::parseRequest(Buffer* buf) {
-    bool ok = true;
-    bool hasMore = true;
+    bool ok = true; // 是否异常
+    bool keepParsing = true; 
 
-    // 状态驱动，而不是 buf 里有 CRLF 就整体解析
-    // body 阶段跟 CRLF 完全无关，必须能在没有 CRLF 的情况下把请求解析完
-    // 每次循环只前进一步，收到半包时通过 !crlf / 数据不够来退出等待
-    while (hasMore) {
+    // 状态机解析 HTTP 请求
+    while (keepParsing) {
         switch (state_) {
             case HttpRequestParseState::ExpectRequestLine: {
                 const char* crlf = buf->findCRLF();
+                // buf 中是否存在完整的请求行（以 CRLF 结尾）
                 if (!crlf) {
-                    hasMore = false; // 请求行还没收全，等下次数据
+                    keepParsing = false;
                     break;
                 }
-                ok = processRequestLine(buf->peek(), crlf);
+
+                ok = processRequestLine(buf->peek(), crlf); // 解析请求行（返回是否合法）
                 if (ok) {
-                    buf->retrieveUntil(crlf + 2); // 消费掉请求行 + CRLF
+                    buf->retrieveUntil(crlf + 2); // 取出已解析的部分（+2 是为了跳过 CRLF）
                     state_ = HttpRequestParseState::ExpectHeaders;
                 } else {
-                    hasMore = false;
+                    keepParsing = false;
                 }
                 break;
             }
 
             case HttpRequestParseState::ExpectHeaders: {
                 const char* crlf = buf->findCRLF();
+                // buf 中是否存在完整的头部行（以 CRLF 结尾）
                 if (!crlf) {
-                    hasMore = false; // 头部行没收全
+                    keepParsing = false;
                     break;
                 }
+
+                // 是否遇到空行（即下一个可读数据是 CRLF，说明头部已经结束）
                 if (crlf == buf->peek()) {
-                    // 空行 = 头部结束
                     buf->retrieveUntil(crlf + 2);
+
                     const size_t len = request_.contentLength();
+                    // 解析 Content-Length，决定是否需要解析 body
                     if (len > HttpRequest::kMaxBodySize) {
-                        ok = false; // 超大 / 非法 Content-Length，判为非法请求
+                        ok = false;
                     } else if (len > 0) {
                         state_ = HttpRequestParseState::ExpectBody;
                     } else {
+                        // content-length 为 0，说明没有 body，直接标记为解析完成
                         state_ = HttpRequestParseState::GotAll;
+                        keepParsing = false;
                     }
-                    hasMore = false;
                 } else {
-                    processHeaders(buf->peek(), crlf);
+                    processHeaders(buf->peek(), crlf); // 解析头部行
                     buf->retrieveUntil(crlf + 2);
                 }
                 break;
@@ -54,18 +59,18 @@ bool HttpContext::parseRequest(Buffer* buf) {
 
             case HttpRequestParseState::ExpectBody: {
                 const size_t len = request_.contentLength();
+                // 检查是否有足够的数据来解析 body
                 if (buf->readableBytes() >= len) {
-                    processBody(buf->peek(), buf->peek() + len);
+                    processBody(buf->peek(), buf->peek() + len); // 解析 body
                     buf->retrieve(len);
                     state_ = HttpRequestParseState::GotAll;
                 }
-                // 数据不够就等下次，不能因为这一批没有 CRLF 就跳过 body
-                hasMore = false;
+                keepParsing = false;
                 break;
             }
 
             case HttpRequestParseState::GotAll:
-                hasMore = false;
+                keepParsing = false;
                 break;
         }
     }
