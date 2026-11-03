@@ -20,6 +20,17 @@ void EventLoopThreadPool::start()
     }
 }
 
+void EventLoopThreadPool::stop()
+{
+    for (auto& thread : threads)
+    {
+        if (thread)
+        {
+            thread->stop();
+        }
+    }
+}
+
 EventLoop* EventLoopThreadPool::getNextLoop()
 {
     if (loops.empty())

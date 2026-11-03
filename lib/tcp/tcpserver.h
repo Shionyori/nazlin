@@ -40,6 +40,7 @@ public:
 
     bool start(const std::string& ip, int port);
     void run();
+    void stop();
 
     void setConnectionCallback(const Connection::ConnectionCallback& cb) { connectionCallback = cb; }
     void setMessageCallback(const Connection::MessageCallback& cb) { messageCallback = cb; }

@@ -42,6 +42,7 @@ public:
 
     bool start(const std::string& ip, int port);
     void run();
+    void stop();
 
 private:
     void onConnection(Connection* conn);
