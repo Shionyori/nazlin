@@ -20,6 +20,10 @@ void HttpServer::run() {
     server_.run();
 }
 
+void HttpServer::stop() {
+    server_.stop();
+}
+
 void HttpServer::onConnection(Connection* conn) {
     // 连接建立时创建一个新的 HttpContext；断开时在 onClose 里清理
     if (conn->connected()) {

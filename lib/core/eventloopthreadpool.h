@@ -21,6 +21,7 @@ public:
     EventLoopThreadPool& operator=(const EventLoopThreadPool&) = delete;
 
     void start();
+    void stop(); // 停止线程池中的所有线程和事件循环
     
     EventLoop* getNextLoop();
     std::vector<EventLoop*> getAllLoops();

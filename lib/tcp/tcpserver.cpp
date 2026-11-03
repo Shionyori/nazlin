@@ -52,6 +52,26 @@ void TcpServer::run()
     mainloop.loop();
 }
 
+void TcpServer::stop()
+{
+    // 在 mainloop 线程中移除服务器套接字的 Channel，并关闭服务器套接字
+    mainloop.runInLoop([this]() {
+        mainloop.removeChannel(serverChannel.get());
+        server.close();
+    });
+
+    // 停止线程池中的所有线程和事件循环
+    threadPool->stop();
+    {
+        // 清理 connections 表
+        std::lock_guard<std::mutex> lock(connectionsMutex);
+        connections.clear();
+    }
+
+    // 停止 mainloop
+    mainloop.quit();
+}
+
 void TcpServer::handleAccept()
 {
     while (true)

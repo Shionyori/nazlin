@@ -41,7 +41,6 @@ void EventLoop::loop()
 {
     threadId = std::this_thread::get_id();
     looping = true;
-    isQuit = false;
 
     while (!isQuit)
     {
