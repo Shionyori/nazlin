@@ -38,6 +38,7 @@ public:
 
     void send(const std::string& data);
     void shutdown();
+    void forceClose(); // 强制关闭连接
 
     Buffer* inputBufferPtr() { return &inputBuffer; }
     Buffer* outputBufferPtr() { return &outputBuffer; }
@@ -59,6 +60,7 @@ private:
 
     void sendInLoop(const char* data, size_t len);
     void shutdownInLoop();
+    void forceCloseInLoop(); // 强制关闭连接的具体实现
 
 private:
     EventLoop* loop;

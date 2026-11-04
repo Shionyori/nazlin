@@ -98,6 +98,37 @@ void Connection::shutdownInLoop()
     }
 }
 
+void Connection::forceClose()
+{
+    // 如果当前线程是 EventLoop 所在的线程，直接调用 handleClose 关闭连接
+    if (loop->isInLoopThread())
+    {
+        forceCloseInLoop();
+        return;
+    }
+
+    // 否则，添加一个关闭任务到任务队列中，由 EventLoop 所在的线程来执行关闭操作
+    auto weak = weak_from_this();
+    loop->runInLoop([weak]() {
+        if (auto self = weak.lock())
+        {
+            self->forceCloseInLoop();
+        }
+    });
+}
+
+void Connection::forceCloseInLoop()
+{
+    if (state == State::Disconnected)
+    {
+        socket.close();
+        return;
+    }
+
+    handleClose(); // removeChannel + closeCallback
+    socket.close(); // 不依赖对象析构，立即释放 fd
+}
+
 void Connection::handleRead()
 {
     int savedErrno = 0;
