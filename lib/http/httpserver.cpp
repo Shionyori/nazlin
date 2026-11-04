@@ -1,4 +1,6 @@
 #include "httpserver.h"
+#include <iostream>
+#include <exception>
 
 HttpServer::HttpServer(size_t threadNum) : server_(threadNum) {
     server_.setConnectionCallback([this](Connection* conn) { onConnection(conn); });
@@ -79,16 +81,36 @@ void HttpServer::handleRequest(Connection* conn, const std::shared_ptr<HttpConte
         HttpResponse response(!request.isKeepAlive());
 
         auto routeIt = routeCallbacks_.find(request.path());
-        if (routeIt != routeCallbacks_.end()) {
-            routeIt->second(request, response);
-        } else if (httpCallback_) {
-            httpCallback_(request, response);
-        } else {
-            response.setStatusCode(HttpResponse::HttpStatusCode::NotFound);
-            response.setStatusMessage("Not Found");
+
+        try {
+            if (routeIt != routeCallbacks_.end()) {
+                // 找到路由回调，调用它处理请求
+                routeIt->second(request, response);
+            } else if (httpCallback_) {
+                // 没有路由回调，调用全局回调处理请求
+                httpCallback_(request, response);
+            } else {
+                // 没有任何回调，返回 404
+                response.setStatusCode(HttpResponse::HttpStatusCode::NotFound);
+                response.setStatusMessage("Not Found");
+                response.setContentType("text/plain; charset=utf-8");
+                response.setBody("404 Not Found\n");
+                response.setCloseConnection(true); // 没有回调就关闭连接，避免客户端一直等待
+            }
+        } catch (const std::exception& e) {
+            std::cerr << "Exception in request handler: " << e.what() << std::endl;
+
+            response = HttpResponse(/* close = */ true);
+            response.setStatusCode(HttpResponse::HttpStatusCode::InternalServerError);
             response.setContentType("text/plain; charset=utf-8");
-            response.setBody("404 Not Found\n");
-            response.setCloseConnection(true);
+            response.setBody("500 Internal Server Error\n");
+        } catch (...) {
+            std::cerr << "Unknown exception in request handler" << std::endl;
+
+            response = HttpResponse(/* close = */ true);
+            response.setStatusCode(HttpResponse::HttpStatusCode::InternalServerError);
+            response.setContentType("text/plain; charset=utf-8");
+            response.setBody("500 Internal Server Error\n");
         }
 
         // 是否关闭连接统一以 response 为准，而不是再看一次 request.isKeepAlive()

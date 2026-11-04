@@ -29,6 +29,7 @@ std::string HttpResponse::reasonPhrase() const {
         case HttpStatusCode::MovedPermanently:  return "Moved Permanently";
         case HttpStatusCode::BadRequest:        return "Bad Request";
         case HttpStatusCode::NotFound:          return "Not Found";
+        case HttpStatusCode::InternalServerError: return "Internal Server Error";
         default:                                return "Unknown";
     }
 }
