@@ -13,6 +13,7 @@ public:
         MovedPermanently = 301,
         BadRequest = 400,
         NotFound = 404,
+        InternalServerError = 500,
     };
 
 private:
@@ -25,7 +26,7 @@ private:
 
 public:
     explicit HttpResponse(bool close)
-        : closeConnection_(close), statusCode_(HttpStatusCode::Unknown) {}
+        : closeConnection_(close), statusCode_(HttpStatusCode::OK) {}
 
     void setStatusCode(HttpStatusCode code) { statusCode_ = code; }
     void setStatusMessage(const std::string& message) { statusMessage_ = message; }
