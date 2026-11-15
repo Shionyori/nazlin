@@ -19,7 +19,7 @@ private:
     std::atomic<bool> isQuit;
     std::atomic<bool> callingPendingFunctors;
 
-    std::thread::id threadId;
+    std::atomic<std::thread::id> threadId; // loop 线程写入，其他线程可能读取
 
     int wakeupFd;
     std::unique_ptr<Channel> wakeupChannel;

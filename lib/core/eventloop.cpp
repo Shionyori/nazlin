@@ -39,7 +39,7 @@ EventLoop::~EventLoop()
 
 void EventLoop::loop()
 {
-    threadId = std::this_thread::get_id();
+    threadId.store(std::this_thread::get_id());
     looping = true;
 
     while (!isQuit)
@@ -136,7 +136,7 @@ void EventLoop::queueInLoop(const std::function<void()> &cb)
 
 bool EventLoop::isInLoopThread() const
 {
-    return threadId == std::this_thread::get_id();
+    return threadId.load() == std::this_thread::get_id();
 }
 
 void EventLoop::wakeup()
