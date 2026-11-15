@@ -5,6 +5,29 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 project(network-learn)
 
+option(NL_BUILD_TESTS "Build tests" ON)
+option(NL_WARNINGS "Enable common compiler warnings" OFF)
+option(NL_SANITIZE "Enable AddressSanitizer and UndefinedBehaviorSanitizer" OFF)
+option(NL_TSAN "Enable ThreadSanitizer" OFF)
+
+if(NL_SANITIZE AND NL_TSAN)
+    message(FATAL_ERROR "NL_SANITIZE and NL_TSAN cannot be enabled together")
+endif()
+
+if(NL_WARNINGS)
+    add_compile_options(-Wall -Wextra -Wpedantic)
+endif()
+
+if(NL_SANITIZE)
+    add_compile_options(-fsanitize=address,undefined -fno-omit-frame-pointer -g)
+    set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} -fsanitize=address,undefined")
+endif()
+
+if(NL_TSAN)
+    add_compile_options(-fsanitize=thread -g)
+    set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} -fsanitize=thread")
+endif()
+
 set(NL_INCLUDE_DIRS
     ${CMAKE_CURRENT_SOURCE_DIR}/lib
     ${CMAKE_CURRENT_SOURCE_DIR}/lib/core
@@ -25,10 +48,13 @@ add_library(nl-core STATIC
 )
 target_include_directories(nl-core PUBLIC ${NL_INCLUDE_DIRS})
 
-add_library(nl-socket STATIC 
+add_library(nl-socket STATIC
     lib/socket/socket.cpp
 )
 target_include_directories(nl-socket PUBLIC ${NL_INCLUDE_DIRS})
+
+# nl-core 的 Connection 直接调用 Socket，必须显式声明依赖
+target_link_libraries(nl-core PUBLIC nl-socket)
 
 add_library(nl-tcp STATIC
     lib/tcp/tcpserver.cpp
@@ -72,3 +98,8 @@ target_link_libraries(udpclient PRIVATE nl-udp)
 
 add_executable(httpserver examples/http/server.cpp)
 target_link_libraries(httpserver PRIVATE nl-http)
+
+if(NL_BUILD_TESTS)
+    enable_testing()
+    add_subdirectory(tests)
+endif()
