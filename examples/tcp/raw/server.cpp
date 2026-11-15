@@ -61,7 +61,11 @@ int main()
         char buf[1024] = {0};
 
         // 5. 接收客户端数据
-        size_t len = recv(confd, buf, sizeof(buf), 0);
+        const ssize_t len = recv(confd, buf, sizeof(buf) - 1, 0);
+        if (len > 0)
+        {
+            buf[len] = '\0';
+        }
         printf("recived data from client: %s\n", buf);
 
         // 6. 向客户端发送数据

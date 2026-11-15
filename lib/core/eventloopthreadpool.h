@@ -8,7 +8,7 @@
 class EventLoopThreadPool {
 private:
     EventLoop* baseLoop;
-    ssize_t numThreads;
+    size_t numThreads;
     std::vector<std::unique_ptr<EventLoopThread>> threads;
     std::vector<EventLoop*> loops;
     size_t next; // 轮询索引

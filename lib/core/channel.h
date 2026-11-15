@@ -20,7 +20,7 @@ private:
     std::function<void()> errorCallback;
 
 public:
-    Channel(int fd, Socket* sock = nullptr) : fd(fd), socket(sock), events(0), revents(0) {}
+    Channel(int fd, Socket* sock = nullptr) : fd(fd), events(0), revents(0), socket(sock) {}
     ~Channel() = default;
 
     // 禁止拷贝，允许移动
