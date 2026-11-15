@@ -2,6 +2,7 @@
 #include <iostream>
 #include <cerrno>
 #include <utility>
+#include <vector>
 #include "util.h"
 
 TcpServer::TcpServer(size_t numThreads)
@@ -54,22 +55,101 @@ void TcpServer::run()
 
 void TcpServer::stop()
 {
-    // 在 mainloop 线程中移除服务器套接字的 Channel，并关闭服务器套接字
-    mainloop.runInLoop([this]() {
-        mainloop.removeChannel(serverChannel.get());
-        server.close();
-    });
+    // 串行化并发 stop()：第二个调用者会在这里等待，随后看到 stopped_ 直接返回
+    std::lock_guard<std::mutex> stopLock(stopMutex_);
 
-    // 停止线程池中的所有线程和事件循环
-    threadPool->stop();
     {
-        // 清理 connections 表
         std::lock_guard<std::mutex> lock(connectionsMutex);
-        connections.clear();
+        if (stopped_)
+        {
+            return;
+        }
     }
 
-    // 停止 mainloop
+    stopping_ = true;
+
+    // 1. 在 mainloop 线程关闭监听 socket，并向每个连接下发 drain
+    mainloop.runInLoop([this]() { beginStopInLoop(); });
+
+    std::vector<std::shared_ptr<Connection>> remaining;
+
+    {
+        std::unique_lock<std::mutex> lock(connectionsMutex);
+
+        // 先等监听关闭 + drain 已下发，再开始计算超时
+        stopCv_.wait(lock, [this]() { return drainStarted_; });
+
+        // 2. 等连接自然排空
+        const bool drained = stopCv_.wait_for(
+            lock, stopTimeout_, [this]() { return connections.empty(); });
+
+        if (!drained)
+        {
+            // 3. 超时：持锁只做快照，真正的 forceClose 放到锁外
+            remaining.reserve(connections.size());
+            for (const auto& entry : connections)
+            {
+                remaining.push_back(entry.second);
+            }
+        }
+    }
+
+    for (auto& conn : remaining)
+    {
+        conn->forceClose();
+    }
+
+    if (!remaining.empty())
+    {
+        // 给 forceClose 的排队任务一点执行时间；最终还有下面的 clear 兜底
+        std::unique_lock<std::mutex> lock(connectionsMutex);
+        stopCv_.wait_for(lock, std::chrono::milliseconds(200),
+                         [this]() { return connections.empty(); });
+    }
+
+    // 4. quit + join 所有 ioLoop
+    threadPool->stop();
+
+    // 5. 兜底清空；此时 ioLoop 已停，销毁 Connection 是安全的
+    {
+        std::lock_guard<std::mutex> lock(connectionsMutex);
+        connections.clear();
+        stopped_ = true;
+    }
+    stopCv_.notify_all();
+
+    // 6. 让 run() 返回p
     mainloop.quit();
+}
+
+void TcpServer::beginStopInLoop()
+{
+    if (serverChannel)
+    {
+        mainloop.removeChannel(serverChannel.get());
+        serverChannel.reset();
+    }
+    server.close();
+
+    std::vector<std::shared_ptr<Connection>> snapshot;
+    {
+        std::lock_guard<std::mutex> lock(connectionsMutex);
+        for (const auto& entry : connections)
+        {
+            snapshot.push_back(entry.second);
+        }
+    }
+
+    for (const auto& conn : snapshot)
+    {
+        conn->drain();
+    }
+
+    {
+        std::lock_guard<std::mutex> lock(connectionsMutex);
+        drainStarted_ = true;
+    }
+    stopCv_.notify_all();
 }
 
 void TcpServer::handleAccept()
@@ -144,5 +224,11 @@ void TcpServer::onClose(Connection* conn)
     ioLoop->queueInLoop([this, fd]() {
         std::lock_guard<std::mutex> lock(connectionsMutex);
         connections.erase(fd);
+
+        // 如果正在等待连接排空，且 connections 为空，则通知 stop() 继续执行
+        if (stopping_ && connections.empty())
+        {
+            stopCv_.notify_all();
+        }
     });
 }

@@ -16,6 +16,7 @@ public:
     using ConnectionCallback = std::function<void(Connection*)>;
     using MessageCallback = std::function<void(Connection*, Buffer*)>;
     using CloseCallback = std::function<void(Connection*)>;
+    using DrainCallback = std::function<void(Connection*)>;
 
     Connection(EventLoop* loop, Socket&& socket);
     ~Connection();
@@ -32,6 +33,7 @@ public:
     void setConnectionCallback(const ConnectionCallback& cb) { connectionCallback = cb; }
     void setMessageCallback(const MessageCallback& cb) { messageCallback = cb; }
     void setCloseCallback(const CloseCallback& cb) { closeCallback = cb; }
+    void setDrainCallback(const DrainCallback& cb) { drainCallback = cb; }
 
     void connectEstablished();
     void connectDestroyed();
@@ -39,6 +41,7 @@ public:
     void send(const std::string& data);
     void shutdown();
     void forceClose(); // 强制关闭连接
+    void drain();      // 优雅关闭连接（等待缓冲区排空后再关闭）
 
     Buffer* inputBufferPtr() { return &inputBuffer; }
     Buffer* outputBufferPtr() { return &outputBuffer; }
@@ -61,6 +64,7 @@ private:
     void sendInLoop(const char* data, size_t len);
     void shutdownInLoop();
     void forceCloseInLoop(); // 强制关闭连接的具体实现
+    void drainInLoop();      // 优雅关闭连接的具体实现
 
 private:
     EventLoop* loop;
@@ -74,4 +78,5 @@ private:
     ConnectionCallback connectionCallback;
     MessageCallback messageCallback;
     CloseCallback closeCallback;
+    DrainCallback drainCallback;
 };
