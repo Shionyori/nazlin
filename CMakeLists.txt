@@ -6,7 +6,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 project(network-learn)
 
 option(NL_BUILD_TESTS "Build tests" ON)
-option(NL_WARNINGS "Enable common compiler warnings" OFF)
+option(NL_WARNINGS "Enable common compiler warnings" ON)
 option(NL_SANITIZE "Enable AddressSanitizer and UndefinedBehaviorSanitizer" OFF)
 option(NL_TSAN "Enable ThreadSanitizer" OFF)
 
