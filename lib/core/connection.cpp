@@ -129,6 +129,41 @@ void Connection::forceCloseInLoop()
     socket.close(); // 不依赖对象析构，立即释放 fd
 }
 
+void Connection::drain()
+{
+    if (loop->isInLoopThread())
+    {
+        drainInLoop();
+        return;
+    }
+
+    // 跨线程时用 weak_ptr 保证调用时对象还在
+    auto weak = weak_from_this();
+    loop->runInLoop([weak]() {
+        if (auto self = weak.lock())
+        {
+            self->drainInLoop();
+        }
+    });
+}
+
+void Connection::drainInLoop()
+{
+    if (state != State::Connected)
+    {
+        return;
+    }
+
+    // 上层注册了回调：由上层决定什么时候真正关闭
+    if (drainCallback)
+    {
+        drainCallback(this);
+        return;
+    }
+    // 没有注册回调时默认半关闭，等待对端读完 FIN 后退出
+    shutdownInLoop();
+}
+
 void Connection::handleRead()
 {
     int savedErrno = 0;
