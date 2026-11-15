@@ -23,15 +23,29 @@ void HttpServer::run() {
 }
 
 void HttpServer::stop() {
+    stopping_ = true;
+
+    // 阻塞：等待空闲连接关闭、在途响应写完、半截请求超时强杀
     server_.stop();
+
+    // 兜底清理：被 forceClose 且没走 onClose 的连接不会自己删除上下文
+    std::lock_guard<std::mutex> lock(contextMutex_);
+    connectionContexts_.clear();
 }
 
-void HttpServer::onConnection(Connection* conn) {
-    // 连接建立时创建一个新的 HttpContext；断开时在 onClose 里清理
-    if (conn->connected()) {
-        std::lock_guard<std::mutex> lock(contextMutex_);
-        connectionContexts_[conn] = std::make_shared<HttpContext>();
+void HttpServer::onConnection(Connection* conn)
+{
+    if (!conn->connected())
+    {
+        return;
     }
+
+    // drain 回调会在连接自己的 ioLoop 上执行
+    conn->setDrainCallback([this](Connection* c) { onDrain(c); });
+
+    // 为新连接创建 HttpContext，并存储在 connectionContexts_ 中
+    std::lock_guard<std::mutex> lock(contextMutex_);
+    connectionContexts_[conn] = std::make_shared<HttpContext>();
 }
 
 void HttpServer::onMessage(Connection* conn, Buffer* buf) {
@@ -52,6 +66,32 @@ void HttpServer::onMessage(Connection* conn, Buffer* buf) {
 void HttpServer::onClose(Connection* conn) {
     std::lock_guard<std::mutex> lock(contextMutex_);
     connectionContexts_.erase(conn); // 必须清理，否则内存泄漏
+}
+
+void HttpServer::onDrain(Connection* conn) {
+    // 该回调由 Connection::drain() 投递到连接自己的 ioLoop 上执行，
+    // 因此可以安全读取 inputBuffer 和 context 的解析状态
+    std::shared_ptr<HttpContext> context;
+    {
+        std::lock_guard<std::mutex> lock(contextMutex_);
+        auto it = connectionContexts_.find(conn);
+        if (it == connectionContexts_.end()) {
+            conn->shutdown();
+            return;
+        }
+        context = it->second;
+    }
+
+    context->setDraining(true);
+
+    // 空闲连接（没有半截请求，也没有待处理数据），立即半关闭
+    if (context->atRequestBoundary() && conn->inputBufferPtr()->readableBytes() == 0) {
+        conn->shutdown();
+    }
+
+    // 否则什么也不做
+    // 等待正在处理的请求处理完，handleRequest() 会因为 draining 标记而在响应完成后关闭连接
+    // 等待半截请求，如果一直不完整，TcpServer::forceClose() 会在超时后强制关闭连接
 }
 
 void HttpServer::handleRequest(Connection* conn, const std::shared_ptr<HttpContext>& context, Buffer* buffer) {
@@ -111,6 +151,11 @@ void HttpServer::handleRequest(Connection* conn, const std::shared_ptr<HttpConte
             response.setStatusCode(HttpResponse::HttpStatusCode::InternalServerError);
             response.setContentType("text/plain; charset=utf-8");
             response.setBody("500 Internal Server Error\n");
+        }
+
+        // 停止期间：当前响应发完就关闭，不再复用连接
+        if (stopping_ || context->draining()) {
+            response.setCloseConnection(true);
         }
 
         // 是否关闭连接统一以 response 为准，而不是再看一次 request.isKeepAlive()

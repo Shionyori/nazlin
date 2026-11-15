@@ -7,6 +7,7 @@
 #include <mutex>
 #include <string>
 #include <unordered_map>
+#include <atomic>
 
 #include "httpcontext.h"
 #include "httprequest.h"
@@ -27,6 +28,8 @@ private:
     // 不同连接跑在各自的 ioLoop 线程，会并发访问上面的 map，必须加锁
     std::mutex contextMutex_;
 
+    std::atomic<bool> stopping_{false}; // 已进入停止流程，供响应收尾判断
+
 public:
     HttpServer(size_t threadNum = 0);
     ~HttpServer();
@@ -44,10 +47,14 @@ public:
     void run();
     void stop();
 
+    // 等待连接自然排空的最长时间，超时后 forceClose；必须在 stop() 之前设置
+    void setStopTimeout(std::chrono::milliseconds timeout) { server_.setStopTimeout(timeout); }
+
 private:
     void onConnection(Connection* conn);
     void onMessage(Connection* conn, Buffer* buf);
     void onClose(Connection* conn);
+    void onDrain(Connection* conn);
 
     // 处理一个连接上缓冲区里所有已完整的请求（支持 pipelining）
     void handleRequest(Connection* conn, const std::shared_ptr<HttpContext>& context, Buffer* buffer);
