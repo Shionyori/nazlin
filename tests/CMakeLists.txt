@@ -1,0 +1,15 @@
+set(NL_TEST_LIBS nl-http nl-tcp nl-core nl-socket)
+
+function(nl_add_test name)
+    add_executable(${name} ${ARGN})
+    target_link_libraries(${name} PRIVATE ${NL_TEST_LIBS})
+    target_include_directories(${name} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+    add_test(NAME ${name} COMMAND ${name})
+    set_tests_properties(${name} PROPERTIES TIMEOUT 60)
+endfunction()
+
+nl_add_test(buffer_test buffer_test.cpp)
+nl_add_test(http_context_test http_context_test.cpp)
+nl_add_test(http_request_test http_request_test.cpp)
+nl_add_test(http_response_test http_response_test.cpp)
+nl_add_test(stop_test stop_test.cpp)
