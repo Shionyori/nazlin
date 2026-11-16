@@ -1,5 +1,8 @@
 #include "epoll.h"
 #include <unistd.h>
+#include <iostream>
+#include <cstring>
+#include <cerrno>
 
 Epoll::Epoll(int maxEvents)
 {
@@ -37,7 +40,16 @@ bool Epoll::del(Channel* channel)
 
 int Epoll::wait(int timeout)
 {
-    return epoll_wait(epfd, events.data(), events.size(), timeout);
+    int n;
+    do {
+        n = ::epoll_wait(epfd, events.data(), events.size(), timeout);
+    } while (n < 0 && errno == EINTR); // 如果被信号中断，继续等待
+    if (n < 0) {
+        // 打印错误信息
+        std::cerr << "epoll_wait error: " << std::strerror(errno) << std::endl;
+        return -1;
+    }
+    return n;
 }
 
 epoll_event Epoll::getEvent(int i) const

@@ -45,7 +45,13 @@ void EventLoop::loop()
     while (!isQuit)
     {
         int n = epoll.wait(-1); // 阻塞等待事件发生
-        activeChannels.clear();
+        if (n < 0)
+        {
+            // 出现非 EINTR 错误，退出循环
+            isQuit = true;
+            break;
+        }
+        activeChannels.clear(); // 清空上一次的就绪事件列表
 
         // 将就绪事件对应的 Channel 添加到 activeChannels 中
         for (int i = 0; i < n; i++)

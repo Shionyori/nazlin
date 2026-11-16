@@ -3,6 +3,7 @@
 #include <cerrno>
 #include <cstring>
 #include <iostream>
+#include <poll.h>
 
 namespace nl {
 
@@ -62,7 +63,13 @@ Socket Socket::accept()
 {
     struct sockaddr_in client_addr{};
     socklen_t client_len = sizeof(client_addr);
-    int client_fd = ::accept(sockfd, (struct sockaddr*)&client_addr, &client_len);
+
+    int client_fd;
+    do
+    {
+        client_fd = ::accept(sockfd, (struct sockaddr*)&client_addr, &client_len);
+    } while (client_fd < 0 && errno == EINTR);
+
     return Socket(client_fd);
 }
 
@@ -72,12 +79,63 @@ bool Socket::connect(const std::string& ip, int port)
     addr.sin_family = AF_INET;
     addr.sin_addr.s_addr = inet_addr(ip.c_str());
     addr.sin_port = htons(port);
-    return ::connect(sockfd, (struct sockaddr*)&addr, sizeof(addr)) == 0;
+
+    // 连接成功
+    if (::connect(sockfd, (struct sockaddr*)&addr, sizeof(addr)) == 0)
+    {
+        return true;
+    }
+
+    // 连接失败（非 EINTR 错误）
+    if (errno != EINTR)
+    {
+        return false;
+    }
+
+    // connect() 被信号打断时（EINTR），连接过程实际上仍在内核中异步进行
+    // 如果再次调用 connect()，可能会返回 EISCONN（连接已建立）或 EALREADY（连接仍在进行中）
+    // 这里使用 poll 等待连接过程结束（fd 可写表示结束，是否成功得看 SO_ERROR）
+    struct pollfd pfd{};
+    pfd.fd = sockfd;
+    pfd.events = POLLOUT;
+
+    int rc;
+    do
+    {
+        rc = ::poll(&pfd, 1, -1);
+    } while (rc < 0 && errno == EINTR);
+
+    // poll 失败或超时，无法确认结果（默认失败）
+    if (rc <= 0)
+    {
+        return false;
+    }
+
+    int err = 0;
+    socklen_t len = sizeof(err);
+    if (::getsockopt(sockfd, SOL_SOCKET, SO_ERROR, &err, &len) < 0) // 获取套接字错误状态
+    {
+        return false; // 获取错误状态失败，无法确认结果（默认失败）
+    }
+
+    // err 为连接的错误码（0 表示无错误，连接成功）
+    if (err != 0)
+    {
+        errno = err;
+        return false;
+    }
+    return true;
 }
 
 ssize_t Socket::send(const void* data, size_t len, int flags)
 {
-    return ::send(sockfd, data, len, flags);
+    ssize_t n;
+    do
+    {
+        n = ::send(sockfd, data, len, flags);
+    } while (n < 0 && errno == EINTR);
+
+    return n;
 }
 
 ssize_t Socket::send(const std::string& data, int flags)
@@ -87,7 +145,13 @@ ssize_t Socket::send(const std::string& data, int flags)
 
 ssize_t Socket::recv(void* buf, size_t len, int flags)
 {
-    return ::recv(sockfd, buf, len, flags);
+    ssize_t n;
+    do
+    {
+        n = ::recv(sockfd, buf, len, flags);
+    } while (n < 0 && errno == EINTR);
+
+    return n;
 }
 
 std::string Socket::recv(size_t max_len, int flags)
@@ -108,7 +172,14 @@ ssize_t Socket::sendTo(const void* data, size_t len, const std::string &ip, int 
     addr.sin_family = AF_INET;
     addr.sin_addr.s_addr = inet_addr(ip.c_str());
     addr.sin_port = htons(port);
-    return ::sendto(sockfd, data, len, flags, (struct sockaddr*)&addr, sizeof(addr));
+
+    ssize_t n;
+    do
+    {
+        n = ::sendto(sockfd, data, len, flags, (struct sockaddr*)&addr, sizeof(addr));
+    } while (n < 0 && errno == EINTR);
+
+    return n;
 }
 
 ssize_t Socket::sendTo(const std::string& data, const std::string &ip, int port, int flags)
@@ -120,7 +191,13 @@ ssize_t Socket::recvFrom(void* buf, size_t len, std::string &ip, int &port, int 
 {
     struct sockaddr_in addr{};
     socklen_t addr_len = sizeof(addr);
-    ssize_t n = ::recvfrom(sockfd, buf, len, flags, (struct sockaddr*)&addr, &addr_len);
+
+    ssize_t n;
+    do
+    {
+        n = ::recvfrom(sockfd, buf, len, flags, (struct sockaddr*)&addr, &addr_len);
+    } while (n < 0 && errno == EINTR);
+
     if (n >= 0) {
         ip = inet_ntoa(addr.sin_addr);
         port = ntohs(addr.sin_port);

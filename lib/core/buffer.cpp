@@ -39,7 +39,12 @@ ssize_t Buffer::readFd(int fd, int* savedErrno)
     vec[1].iov_len = sizeof(temp_buffer);
 
     // 读取数据（如果 buffer 空间不足则剩余数据读入 temp_buffer）
-    ssize_t n = ::readv(fd, vec, 2);
+    ssize_t n;
+    do
+    {
+        n = ::readv(fd, vec, 2);
+    } while (n < 0 && errno == EINTR); // 如果被信号中断，继续读取
+
     if(n < 0)
     {
         if(savedErrno) *savedErrno = errno;
@@ -63,7 +68,11 @@ ssize_t Buffer::readFd(int fd, int* savedErrno)
 // 建议在更上层使用 Socket::send() 重新实现相关逻辑，加上 MSG_NOSIGNAL 以禁用 SIGPIPE 信号
 ssize_t Buffer::writeFd(int fd, int* savedErrno)
 {
-    ssize_t n = ::write(fd, peek(), readableBytes());
+    ssize_t n;
+    do
+    {
+        n = ::write(fd, peek(), readableBytes());
+    } while (n < 0 && errno == EINTR); // 如果被信号中断，继续写入
     if(n < 0)
     {
         if(savedErrno) *savedErrno = errno;
