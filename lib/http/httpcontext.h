@@ -12,15 +12,27 @@ public:
         GotAll,
     };
 
+    enum class ParseResult {
+        Ok,
+        BadRequest,
+        RequestLineTooLong,
+        HeadersTooLarge,
+        BodyTooLarge,
+    };
+
+    static constexpr size_t kMaxRequestLineSize = 8 * 1024;
+    static constexpr size_t kMaxHeaderSize = 64 * 1024;
+
 private:
     // 必须显式初始化，否则栈上默认构造时是未定义行为
     // （HttpServer 里 make_shared 只是碰巧 value-initialize 为 0，不能依赖）
     HttpRequestParseState state_ = HttpRequestParseState::ExpectRequestLine;
     bool draining_ = false; // 连接级停止标记，reset() 不清理
+    size_t headerBytes_ = 0; // 当前请求已解析的头部字节数
     HttpRequest request_;
 
 public:
-    bool parseRequest(Buffer* buf); // 解析 Request
+    ParseResult parseRequest(Buffer* buf); // 解析 Request
 
     bool getAll() const { return state_ == HttpRequestParseState::GotAll; }
 

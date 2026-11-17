@@ -13,6 +13,9 @@ public:
         MovedPermanently = 301,
         BadRequest = 400,
         NotFound = 404,
+        PayloadTooLarge = 413,
+        RequestUriTooLong = 414,
+        RequestHeaderFieldsTooLarge = 431,
         InternalServerError = 500,
     };
 

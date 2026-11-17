@@ -12,7 +12,7 @@ void testCompleteRequest()
     Buffer buffer;
     buffer.append("GET /hello?x=1 HTTP/1.1\r\nHost: example.com\r\n\r\n");
 
-    CHECK(context.parseRequest(&buffer));
+    CHECK(context.parseRequest(&buffer) == HttpContext::ParseResult::Ok);
     CHECK(context.getAll());
     CHECK(context.request().method() == HttpRequest::Method::GET);
     CHECK(context.request().path() == "/hello");
@@ -29,11 +29,11 @@ void testRequestLineSplit()
     Buffer buffer;
 
     buffer.append("GET /split HTTP/1.1\r\nHo");
-    CHECK(context.parseRequest(&buffer));
+    CHECK(context.parseRequest(&buffer) == HttpContext::ParseResult::Ok);
     CHECK(!context.getAll());
 
     buffer.append("st: example.com\r\n\r\n");
-    CHECK(context.parseRequest(&buffer));
+    CHECK(context.parseRequest(&buffer) == HttpContext::ParseResult::Ok);
     CHECK(context.getAll());
     CHECK(context.request().path() == "/split");
 }
@@ -44,12 +44,12 @@ void testBodySplit()
     Buffer buffer;
 
     buffer.append("POST /echo HTTP/1.1\r\nContent-Length: 5\r\n\r\nhe");
-    CHECK(context.parseRequest(&buffer));
+    CHECK(context.parseRequest(&buffer) == HttpContext::ParseResult::Ok);
     CHECK(!context.getAll());
     CHECK(context.request().body().empty());
 
     buffer.append("llo");
-    CHECK(context.parseRequest(&buffer));
+    CHECK(context.parseRequest(&buffer) == HttpContext::ParseResult::Ok);
     CHECK(context.getAll());
     CHECK(context.request().body() == "hello");
     CHECK(buffer.readableBytes() == 0);
@@ -62,12 +62,12 @@ void testPipelining()
     buffer.append("GET /first HTTP/1.1\r\n\r\n"
                   "GET /second HTTP/1.1\r\n\r\n");
 
-    CHECK(context.parseRequest(&buffer));
+    CHECK(context.parseRequest(&buffer) == HttpContext::ParseResult::Ok);
     CHECK(context.getAll());
     CHECK(context.request().path() == "/first");
 
     context.reset();
-    CHECK(context.parseRequest(&buffer));
+    CHECK(context.parseRequest(&buffer) == HttpContext::ParseResult::Ok);
     CHECK(context.getAll());
     CHECK(context.request().path() == "/second");
     CHECK(buffer.readableBytes() == 0);
@@ -79,7 +79,7 @@ void testInvalidRequestLine()
     Buffer buffer;
     buffer.append("BOGUS / HTTP/1.1\r\n\r\n");
 
-    CHECK(!context.parseRequest(&buffer));
+    CHECK(context.parseRequest(&buffer) == HttpContext::ParseResult::BadRequest);
     CHECK(!context.getAll());
 }
 
@@ -89,7 +89,43 @@ void testBodyTooLarge()
     Buffer buffer;
     buffer.append("POST /x HTTP/1.1\r\nContent-Length: 70000000\r\n\r\n");
 
-    CHECK(!context.parseRequest(&buffer));
+    CHECK(context.parseRequest(&buffer) == HttpContext::ParseResult::BodyTooLarge);
+}
+
+void testRequestLineTooLong()
+{
+    {
+        HttpContext context;
+        Buffer buffer;
+        buffer.append(std::string(HttpContext::kMaxRequestLineSize + 1, 'A'));
+        CHECK(context.parseRequest(&buffer) ==
+              HttpContext::ParseResult::RequestLineTooLong);
+    }
+
+    {
+        HttpContext context;
+        Buffer buffer;
+        buffer.append("GET /" + std::string(HttpContext::kMaxRequestLineSize, 'a') +
+                      " HTTP/1.1\r\n\r\n");
+        CHECK(context.parseRequest(&buffer) ==
+              HttpContext::ParseResult::RequestLineTooLong);
+    }
+}
+
+void testHeadersTooLarge()
+{
+    HttpContext context;
+    Buffer buffer;
+    buffer.append("GET / HTTP/1.1\r\n");
+
+    const std::string header = "X-Test: " + std::string(1024, 'a') + "\r\n";
+    while (buffer.readableBytes() <= HttpContext::kMaxHeaderSize)
+    {
+        buffer.append(header);
+    }
+
+    CHECK(context.parseRequest(&buffer) ==
+          HttpContext::ParseResult::HeadersTooLarge);
 }
 
 void testReset()
@@ -98,7 +134,7 @@ void testReset()
     Buffer buffer;
     buffer.append("GET /a HTTP/1.1\r\n\r\n");
 
-    REQUIRE(context.parseRequest(&buffer));
+    REQUIRE(context.parseRequest(&buffer) == HttpContext::ParseResult::Ok);
     REQUIRE(context.getAll());
     context.reset();
 
@@ -117,6 +153,8 @@ int main()
     testPipelining();
     testInvalidRequestLine();
     testBodyTooLarge();
+    testRequestLineTooLong();
+    testHeadersTooLarge();
     testReset();
 
     return testFailureCount() == 0 ? 0 : 1;
