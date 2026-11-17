@@ -52,6 +52,22 @@ void testStatusCodeReasons()
     serverError.setStatusCode(HttpResponse::HttpStatusCode::InternalServerError);
     CHECK(serialize(serverError).rfind(
               "HTTP/1.1 500 Internal Server Error\r\n", 0) == 0);
+
+    HttpResponse payloadTooLarge(/* close = */ true);
+    payloadTooLarge.setStatusCode(HttpResponse::HttpStatusCode::PayloadTooLarge);
+    CHECK(serialize(payloadTooLarge).rfind(
+              "HTTP/1.1 413 Payload Too Large\r\n", 0) == 0);
+
+    HttpResponse uriTooLong(/* close = */ true);
+    uriTooLong.setStatusCode(HttpResponse::HttpStatusCode::RequestUriTooLong);
+    CHECK(serialize(uriTooLong).rfind(
+              "HTTP/1.1 414 URI Too Long\r\n", 0) == 0);
+
+    HttpResponse headersTooLarge(/* close = */ true);
+    headersTooLarge.setStatusCode(
+        HttpResponse::HttpStatusCode::RequestHeaderFieldsTooLarge);
+    CHECK(serialize(headersTooLarge).rfind(
+              "HTTP/1.1 431 Request Header Fields Too Large\r\n", 0) == 0);
 }
 
 void testCustomStatusMessage()

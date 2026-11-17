@@ -2,6 +2,43 @@
 #include <iostream>
 #include <exception>
 
+namespace {
+
+HttpResponse makeParseErrorResponse(HttpContext::ParseResult result)
+{
+    HttpResponse response(/* close = */ true);
+
+    switch (result)
+    {
+        case HttpContext::ParseResult::RequestLineTooLong:
+            response.setStatusCode(HttpResponse::HttpStatusCode::RequestUriTooLong);
+            response.setBody("414 URI Too Long\n");
+            break;
+
+        case HttpContext::ParseResult::HeadersTooLarge:
+            response.setStatusCode(HttpResponse::HttpStatusCode::RequestHeaderFieldsTooLarge);
+            response.setBody("431 Request Header Fields Too Large\n");
+            break;
+
+        case HttpContext::ParseResult::BodyTooLarge:
+            response.setStatusCode(HttpResponse::HttpStatusCode::PayloadTooLarge);
+            response.setBody("413 Payload Too Large\n");
+            break;
+
+        case HttpContext::ParseResult::BadRequest:
+        case HttpContext::ParseResult::Ok:
+        default:
+            response.setStatusCode(HttpResponse::HttpStatusCode::BadRequest);
+            response.setBody("400 Bad Request\n");
+            break;
+    }
+
+    response.setContentType("text/plain; charset=utf-8");
+    return response;
+}
+
+} // namespace
+
 HttpServer::HttpServer(size_t threadNum) : server_(threadNum) {
     server_.setConnectionCallback([this](Connection* conn) { onConnection(conn); });
     server_.setMessageCallback([this](Connection* conn, Buffer* buf) { onMessage(conn, buf); });
@@ -97,13 +134,11 @@ void HttpServer::onDrain(Connection* conn) {
 void HttpServer::handleRequest(Connection* conn, const std::shared_ptr<HttpContext>& context, Buffer* buffer) {
     // 一次 read 可能包含多个请求（pipelining），循环处理到缓冲区里没有完整请求为止
     while (true) {
-        if (!context->parseRequest(buffer)) {
-            // 解析失败，发送 400 并关闭连接
-            HttpResponse response(true);
-            response.setStatusCode(HttpResponse::HttpStatusCode::BadRequest);
-            response.setStatusMessage("Bad Request");
-            response.setContentType("text/plain; charset=utf-8");
-            response.setBody("400 Bad Request\n");
+        const HttpContext::ParseResult parseResult = context->parseRequest(buffer);
+        if (parseResult != HttpContext::ParseResult::Ok)
+        {
+            // 解析失败：按具体原因返回 400/413/414/431，并关闭连接
+            HttpResponse response = makeParseErrorResponse(parseResult);
 
             Buffer output;
             response.appendToBuffer(&output);

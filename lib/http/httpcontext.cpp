@@ -2,9 +2,8 @@
 
 #include <algorithm>
 
-bool HttpContext::parseRequest(Buffer* buf) {
-    bool ok = true; // 是否异常
-    bool keepParsing = true; 
+HttpContext::ParseResult HttpContext::parseRequest(Buffer* buf) {
+    bool keepParsing = true;
 
     // 状态机解析 HTTP 请求
     while (keepParsing) {
@@ -13,17 +12,24 @@ bool HttpContext::parseRequest(Buffer* buf) {
                 const char* crlf = buf->findCRLF();
                 // buf 中是否存在完整的请求行（以 CRLF 结尾）
                 if (!crlf) {
+                    // 一直没有 CRLF，请求行持续累积
+                    if (buf->readableBytes() > kMaxRequestLineSize) {
+                        return ParseResult::RequestLineTooLong;
+                    }
                     keepParsing = false;
                     break;
                 }
 
-                ok = processRequestLine(buf->peek(), crlf); // 解析请求行（返回是否合法）
-                if (ok) {
-                    buf->retrieveUntil(crlf + 2); // 取出已解析的部分（+2 是为了跳过 CRLF）
-                    state_ = HttpRequestParseState::ExpectHeaders;
-                } else {
-                    keepParsing = false;
+                if (static_cast<size_t>(crlf - buf->peek()) > kMaxRequestLineSize) {
+                    return ParseResult::RequestLineTooLong;
                 }
+
+                if (!processRequestLine(buf->peek(), crlf)) {
+                    return ParseResult::BadRequest;
+                }
+
+                buf->retrieveUntil(crlf + 2); // 取出已解析的部分（+2 是为了跳过 CRLF）
+                state_ = HttpRequestParseState::ExpectHeaders;
                 break;
             }
 
@@ -31,9 +37,19 @@ bool HttpContext::parseRequest(Buffer* buf) {
                 const char* crlf = buf->findCRLF();
                 // buf 中是否存在完整的头部行（以 CRLF 结尾）
                 if (!crlf) {
+                    // 一直没有 CRLF，头部持续累积
+                    if (headerBytes_ + buf->readableBytes() > kMaxHeaderSize) {
+                        return ParseResult::HeadersTooLarge;
+                    }
                     keepParsing = false;
                     break;
                 }
+
+                const size_t lineSize = static_cast<size_t>(crlf - buf->peek()) + 2;
+                if (headerBytes_ + lineSize > kMaxHeaderSize) {
+                    return ParseResult::HeadersTooLarge;
+                }
+                headerBytes_ += lineSize;
 
                 // 是否遇到空行（即下一个可读数据是 CRLF，说明头部已经结束）
                 if (crlf == buf->peek()) {
@@ -42,8 +58,9 @@ bool HttpContext::parseRequest(Buffer* buf) {
                     const size_t len = request_.contentLength();
                     // 解析 Content-Length，决定是否需要解析 body
                     if (len > HttpRequest::kMaxBodySize) {
-                        ok = false;
-                    } else if (len > 0) {
+                        return ParseResult::BodyTooLarge;
+                    }
+                    if (len > 0) {
                         state_ = HttpRequestParseState::ExpectBody;
                     } else {
                         // content-length 为 0，说明没有 body，直接标记为解析完成
@@ -74,11 +91,12 @@ bool HttpContext::parseRequest(Buffer* buf) {
                 break;
         }
     }
-    return ok;
+    return ParseResult::Ok;
 }
 
 void HttpContext::reset() {
     state_ = HttpRequestParseState::ExpectRequestLine;
+    headerBytes_ = 0;
     request_.reset();
 }
 
