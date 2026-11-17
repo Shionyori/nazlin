@@ -43,6 +43,9 @@ private:
     bool drainStarted_ = false;      // 受 connectionsMutex 保护
     bool stopped_ = false;           // 受 connectionsMutex 保护
 
+    // 空闲文件描述符，用于处理 EMFILE 错误
+    int idleFd_ = -1;
+
 public:
     TcpServer(size_t numThreads = 0);
     ~TcpServer();
