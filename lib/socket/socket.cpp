@@ -80,21 +80,31 @@ bool Socket::connect(const std::string& ip, int port)
     addr.sin_addr.s_addr = inet_addr(ip.c_str());
     addr.sin_port = htons(port);
 
-    // 连接成功
     if (::connect(sockfd, (struct sockaddr*)&addr, sizeof(addr)) == 0)
     {
         return true;
     }
 
-    // 连接失败（非 EINTR 错误）
-    if (errno != EINTR)
+    const int connectErr = errno;
+
+    // 已经连接成功，重复 connect 会返回 EISCONN，视为成功
+    if (connectErr == EISCONN)
     {
-        return false;
+        return true;
     }
 
-    // connect() 被信号打断时（EINTR），连接过程实际上仍在内核中异步进行
-    // 如果再次调用 connect()，可能会返回 EISCONN（连接已建立）或 EALREADY（连接仍在进行中）
-    // 这里使用 poll 等待连接过程结束（fd 可写表示结束，是否成功得看 SO_ERROR）
+    // EINTR:       阻塞 connect 被信号打断，连接仍在异步建立
+    // EINPROGRESS: 非阻塞 connect 已发起，尚未完成
+    // EALREADY:    同一个 socket 的 connect 仍在进行
+    if (connectErr != EINTR &&
+        connectErr != EINPROGRESS &&
+        connectErr != EALREADY)
+    {
+        return false; // 其他错误，连接失败
+    }
+
+    // 使用 poll 等待这次连接尝试结束（fd 可写表示结束，是否成功看 SO_ERROR）
+    // 这里会阻塞调用线程，即使 socket 是非阻塞的
     struct pollfd pfd{};
     pfd.fd = sockfd;
     pfd.events = POLLOUT;

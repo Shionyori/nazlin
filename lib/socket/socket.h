@@ -28,6 +28,8 @@ public:
     bool listen(int backlog);
     Socket accept();
 
+    // 会等待连接完成，即使 socket 设置了 O_NONBLOCK
+    // 非阻塞 socket 连接成功后仍保持非阻塞，调用方需自行处理 EAGAIN
     bool connect(const std::string &ip, int port);
 
     ssize_t send(const void* data, size_t len, int flags = MSG_NOSIGNAL);
