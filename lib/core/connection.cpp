@@ -207,6 +207,20 @@ void Connection::handleWrite()
     }
     outputBuffer.retrieve(n);
 
+    // 回落到低水位，解除背压
+    if (highWaterMarked_ && outputBuffer.readableBytes() <= lowWaterMark_)
+    {
+        highWaterMarked_ = false;
+        if (lowWaterCallback_)
+        {
+            lowWaterCallback_(this, outputBuffer.readableBytes());
+            if (state == State::Disconnected)
+            {
+                return;
+            }
+        }
+    }
+
     if (outputBuffer.readableBytes() == 0)
     {
         channel->setEvents(channel->getEvents() & ~EPOLLOUT);
@@ -258,6 +272,7 @@ void Connection::sendInLoop(const char* data, size_t len)
         return;
     }
 
+    // 优先直接写
     if ((channel->getEvents() & EPOLLOUT) == 0 && outputBuffer.readableBytes() == 0)
     {
         const ssize_t n = socket.send(data, len);
@@ -268,7 +283,10 @@ void Connection::sendInLoop(const char* data, size_t len)
             {
                 return;
             }
-            outputBuffer.append(data + sent, len - sent);
+            if (!appendOutput(data + sent, len - sent))
+            {
+                return;
+            }
         }
         else
         {
@@ -277,17 +295,67 @@ void Connection::sendInLoop(const char* data, size_t len)
                 handleClose();
                 return;
             }
-            outputBuffer.append(data, len);
+            if (!appendOutput(data, len))
+            {
+                return;
+            }
         }
     }
     else
     {
-        outputBuffer.append(data, len);
+        if (!appendOutput(data, len))
+        {
+            return;
+        }
     }
 
     if ((channel->getEvents() & EPOLLOUT) == 0)
     {
         channel->setEvents(channel->getEvents() | EPOLLOUT);
         loop->updateChannel(channel.get());
+    }
+
+    // 注册 EPOLLOUT 后再检查水位
+    checkHighWaterMark();
+}
+
+bool Connection::appendOutput(const char* data, size_t len)
+{
+    const size_t current = outputBuffer.readableBytes();
+
+    // 先检查硬上限，避免先分配一大块再关闭
+    if (current > outputBufferLimit_ ||
+        len > outputBufferLimit_ - current)
+    {
+        std::cerr << "Connection output buffer limit exceeded: fd=" << socket.getFd()
+                  << " current=" << current
+                  << " append=" << len
+                  << " limit=" << outputBufferLimit_ << std::endl;
+        forceCloseInLoop();
+        return false;
+    }
+
+    outputBuffer.append(data, len);
+    return true;
+}
+
+void Connection::checkHighWaterMark()
+{
+    // 只在首次越过高水位时通知
+    if (highWaterMarked_)
+    {
+        return;
+    }
+
+    const size_t bytes = outputBuffer.readableBytes();
+    if (bytes < highWaterMark_)
+    {
+        return;
+    }
+
+    highWaterMarked_ = true;
+    if (highWaterCallback_)
+    {
+        highWaterCallback_(this, bytes);
     }
 }
