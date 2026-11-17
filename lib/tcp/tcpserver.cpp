@@ -1,6 +1,8 @@
 #include "tcpserver.h"
-#include <iostream>
 #include <cerrno>
+#include <cstring>
+#include <fcntl.h>
+#include <iostream>
 #include <utility>
 #include <vector>
 #include "util.h"
@@ -11,7 +13,14 @@ TcpServer::TcpServer(size_t numThreads)
             serverChannel(nullptr),
             threadPool(std::make_unique<EventLoopThreadPool>(&mainloop, numThreads)) {}
 
-TcpServer::~TcpServer() = default; // Connection 的析构会自动清理资源，RAII 管理连接对象
+TcpServer::~TcpServer()
+{
+    if (idleFd_ >= 0)
+    {
+        ::close(idleFd_);
+        idleFd_ = -1;
+    }
+}
 
 bool TcpServer::start(const std::string& ip, int port)
 {
@@ -32,6 +41,13 @@ bool TcpServer::start(const std::string& ip, int port)
     {
         std::cerr << "Server listen failed\n";
         return false;
+    }
+
+    idleFd_ = ::open("/dev/null", O_RDONLY | O_CLOEXEC); // 打开一个空闲文件描述符，用于处理 EMFILE 错误
+    if (idleFd_ < 0)
+    {
+        std::cerr << "open idle fd failed: " << std::strerror(errno) << std::endl;
+        // 继续运行，只是 EMFILE 时可能无法接受新连接
     }
 
     serverChannel = std::make_unique<Channel>(server.getFd(), &server);
@@ -110,7 +126,14 @@ void TcpServer::stop()
     // 4. quit + join 所有 ioLoop
     threadPool->stop();
 
-    // 5. 兜底清空；此时 ioLoop 已停，销毁 Connection 是安全的
+    // 5. 监听已关闭，不再需要空闲 fd
+    if (idleFd_ >= 0)
+    {
+        ::close(idleFd_);
+        idleFd_ = -1;
+    }
+
+    // 6. 兜底清空；此时 ioLoop 已停，销毁 Connection 是安全的
     {
         std::lock_guard<std::mutex> lock(connectionsMutex);
         connections.clear();
@@ -118,7 +141,7 @@ void TcpServer::stop()
     }
     stopCv_.notify_all();
 
-    // 6. 让 run() 返回p
+    // 7. 让 run() 返回
     mainloop.quit();
 }
 
@@ -157,8 +180,54 @@ void TcpServer::handleAccept()
     while (true)
     {
         Socket client = server.accept();
+
+        // 处理 accept 失败的情况
         if (!client.isValid())
         {
+            // 1. 没有更多连接可接受
+            if (errno == EAGAIN || errno == EWOULDBLOCK)
+            {
+                break;
+            }
+            // 2. 连接在 accept 前被中止（如客户端关闭了连接）
+            if (errno == ECONNABORTED)
+            {
+                continue;
+            }
+            // 3. 文件描述符耗尽
+            if (errno == EMFILE || errno == ENFILE)
+            {
+                if (idleFd_ < 0)
+                {
+                    std::cerr << "accept failed: fd exhausted, no idle fd\n";
+                    break;
+                }
+
+                // 腾出一个 fd
+                ::close(idleFd_);
+                idleFd_ = -1;
+
+                // 接受并立刻关闭一个连接，给 epoll 一个推进的机会
+                {
+                    Socket dropped = server.accept();
+                    if (dropped.isValid())
+                    {
+                        dropped.close();
+                    }
+                }
+
+                // 重新占住 idle fd
+                idleFd_ = ::open("/dev/null", O_RDONLY | O_CLOEXEC);
+                if (idleFd_ < 0)
+                {
+                    std::cerr << "reopen idle fd failed: "
+                              << std::strerror(errno) << std::endl;
+                    break;
+                }
+                continue;
+            }
+            // 4. 其他错误
+            std::cerr << "accept failed: " << std::strerror(errno) << std::endl;
             break;
         }
 
