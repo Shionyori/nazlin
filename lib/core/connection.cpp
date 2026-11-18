@@ -20,7 +20,15 @@ Connection::Connection(EventLoop* loop_, Socket&& socket_)
     channel->setErrorCallback([this]() { handleError(); });
 }
 
-Connection::~Connection() = default;
+Connection::~Connection()
+{
+    // 避免定时器一直持有 weak_ptr 导致 Connection 对象无法销毁
+    if (idleTimerId_ != 0 && loop->isInLoopThread())
+    {
+        loop->cancelTimer(idleTimerId_);
+        idleTimerId_ = 0;
+    }
+}
 
 void Connection::connectEstablished()
 {
@@ -32,6 +40,8 @@ void Connection::connectEstablished()
     {
         connectionCallback(this);
     }
+
+    refreshIdleTimer();
 }
 
 void Connection::connectDestroyed()
@@ -175,6 +185,12 @@ void Connection::handleRead()
         {
             messageCallback(this, &inputBuffer);
         }
+
+        if (state == State::Connected)
+        {
+            refreshIdleTimer();
+        }
+
         return;
     }
 
@@ -207,6 +223,11 @@ void Connection::handleWrite()
     }
     outputBuffer.retrieve(n);
 
+    if (state == State::Connected)
+    {
+        refreshIdleTimer();
+    }
+
     // 回落到低水位，解除背压
     if (highWaterMarked_ && outputBuffer.readableBytes() <= lowWaterMark_)
     {
@@ -235,6 +256,8 @@ void Connection::handleWrite()
 
 void Connection::handleClose()
 {
+    cancelIdleTimer();
+
     if (state == State::Disconnected)
     {
         return;
@@ -358,4 +381,47 @@ void Connection::checkHighWaterMark()
     {
         highWaterCallback_(this, bytes);
     }
+}
+
+void Connection::setIdleTimeout(std::chrono::milliseconds timeout)
+{
+    idleTimeout_ = timeout;
+    refreshIdleTimer();
+}
+
+void Connection::refreshIdleTimer()
+{
+    cancelIdleTimer();
+
+    if (idleTimeout_.count() <= 0 || state == State::Disconnected)
+    {
+        return;
+    }
+
+    std::weak_ptr<Connection> weak = weak_from_this();
+    idleTimerId_ = loop->runAfter(idleTimeout_, [weak]() {
+        if (auto self = weak.lock())
+        {
+            self->handleIdleTimeout();
+        }
+    });
+}
+
+void Connection::cancelIdleTimer()
+{
+    if (idleTimerId_ != 0)
+    {
+        loop->cancelTimer(idleTimerId_);
+        idleTimerId_ = 0;
+    }
+}
+
+void Connection::handleIdleTimeout()
+{
+    idleTimerId_ = 0;
+    if (state == State::Disconnected)
+    {
+        return;
+    }
+    forceCloseInLoop();
 }
