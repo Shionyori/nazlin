@@ -9,6 +9,8 @@
 #include "eventloop.h"
 #include "socket.h"
 
+#include <chrono>
+
 using namespace nl;
 
 class Connection : public std::enable_shared_from_this<Connection> {
@@ -58,6 +60,9 @@ public:
     Buffer* inputBufferPtr() { return &inputBuffer; }
     Buffer* outputBufferPtr() { return &outputBuffer; }
 
+    // 空闲超时；0 表示禁用。应在连接所属 ioLoop 线程调用。
+    void setIdleTimeout(std::chrono::milliseconds timeout);
+
 private:
     enum class State {
         Connecting,
@@ -83,6 +88,10 @@ private:
     // 检查是否越过高水位
     void checkHighWaterMark();
 
+    void refreshIdleTimer();
+    void cancelIdleTimer();
+    void handleIdleTimeout();
+
 private:
     EventLoop* loop;
     Socket socket;
@@ -104,4 +113,7 @@ private:
     bool highWaterMarked_ = false;
     WaterMarkCallback highWaterCallback_;
     WaterMarkCallback lowWaterCallback_;
+
+    std::chrono::milliseconds idleTimeout_{0};
+    EventLoop::TimerId idleTimerId_{0};
 };
