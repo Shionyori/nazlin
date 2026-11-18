@@ -45,6 +45,7 @@ add_library(nl-core STATIC
     lib/core/eventloopthread.cpp
     lib/core/eventloopthreadpool.cpp
     lib/core/epoll.cpp
+    lib/core/timerqueue.cpp
 )
 target_include_directories(nl-core PUBLIC ${NL_INCLUDE_DIRS})
 
