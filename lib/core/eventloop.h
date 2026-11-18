@@ -8,6 +8,8 @@
 #include <functional>
 #include <memory>
 #include <mutex>
+#include "timerqueue.h"
+#include <chrono>
 
 class EventLoop {
 private:
@@ -27,6 +29,9 @@ private:
     std::mutex pendingMutex;
     std::vector<std::function<void()>> pendingFunctors;
 
+    std::unique_ptr<TimerQueue> timerQueue_;
+    std::unique_ptr<Channel> timerChannel_;
+
 public:
     EventLoop(int maxEvents = 1024);
     ~EventLoop();
@@ -45,6 +50,13 @@ public:
     void queueInLoop(const std::function<void()>& cb);
 
     bool isInLoopThread() const;
+
+    using TimerId = TimerQueue::TimerId;
+
+    // 定时器接口必须在 loop 线程调用，跨线程只能通过 runInLoop 间接调用
+    TimerId runAfter(std::chrono::milliseconds delay, std::function<void()> callback);
+    TimerId runEvery(std::chrono::milliseconds interval, std::function<void()> callback);
+    void cancelTimer(TimerId id);
 
 private:
     void wakeup();
