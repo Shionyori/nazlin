@@ -22,10 +22,23 @@ EventLoop::EventLoop(int maxEvents)
                                        { handleWakeupRead(); });
         epoll.add(wakeupChannel.get());
     }
+
+    timerQueue_ = std::make_unique<TimerQueue>();
+    timerChannel_ = std::make_unique<Channel>(timerQueue_->fd());
+    timerChannel_->setEvents(EPOLLIN);
+    timerChannel_->setReadCallback([this]() {
+        timerQueue_->handleRead();
+    });
+    epoll.add(timerChannel_.get());
 }
 
 EventLoop::~EventLoop()
 {
+    if (timerChannel_)
+    {
+        epoll.del(timerChannel_.get());
+    }
+
     if (wakeupChannel)
     {
         epoll.del(wakeupChannel.get());
@@ -196,4 +209,19 @@ void EventLoop::doPendingFunctors()
     }
 
     callingPendingFunctors = false;
+}
+
+EventLoop::TimerId EventLoop::runAfter(std::chrono::milliseconds delay, std::function<void()> callback)
+{
+    return timerQueue_->runAfter(delay, std::move(callback));
+}
+
+EventLoop::TimerId EventLoop::runEvery(std::chrono::milliseconds interval, std::function<void()> callback)
+{
+    return timerQueue_->runEvery(interval, std::move(callback));
+}
+
+void EventLoop::cancelTimer(TimerId id)
+{
+    timerQueue_->cancel(id);
 }
