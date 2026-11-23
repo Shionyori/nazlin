@@ -107,8 +107,19 @@ void HttpServer::onMessage(Connection* conn, Buffer* buf) {
 }
 
 void HttpServer::onClose(Connection* conn) {
-    std::lock_guard<std::mutex> lock(contextMutex_);
-    connectionStates_.erase(conn); // 必须清理，否则内存泄漏
+    std::shared_ptr<HttpConnectionState> state;
+    {
+        std::lock_guard<std::mutex> lock(contextMutex_);
+        auto it = connectionStates_.find(conn);
+        if (it == connectionStates_.end()) {
+            return;
+        }
+        state = it->second;
+        connectionStates_.erase(it); // 必须清理，否则内存泄漏
+    }
+
+    // onClose 在连接所属的 ioLoop 上执行，可以安全取消定时器
+    cancelRequestDeadline(conn, state);
 }
 
 void HttpServer::onDrain(Connection* conn) {
@@ -138,6 +149,70 @@ void HttpServer::onDrain(Connection* conn) {
     // 等待半截请求，如果一直不完整，TcpServer::forceClose() 会在超时后强制关闭连接
 }
 
+void HttpServer::armRequestDeadline(Connection* conn,
+                                    const std::shared_ptr<HttpConnectionState>& state)
+{
+    if (!conn->connected() || requestTimeout_.count() <= 0 ||
+        state->requestDeadlineId != 0)
+    {
+        return;
+    }
+
+    std::weak_ptr<HttpConnectionState> weakState = state;
+    state->requestDeadlineId = conn->getLoop()->runAfter(
+        requestTimeout_,
+        [this, conn, weakState]() {
+            if (auto locked = weakState.lock())
+            {
+                handleRequestDeadline(conn, locked);
+            }
+        });
+}
+
+void HttpServer::cancelRequestDeadline(Connection* conn,
+                                       const std::shared_ptr<HttpConnectionState>& state)
+{
+    if (state->requestDeadlineId == 0)
+    {
+        return;
+    }
+
+    conn->getLoop()->cancelTimer(state->requestDeadlineId);
+    state->requestDeadlineId = 0;
+}
+
+void HttpServer::handleRequestDeadline(Connection* conn,
+                                       const std::shared_ptr<HttpConnectionState>& state)
+{
+    state->requestDeadlineId = 0;
+
+    // 确认表里这一项仍是当前连接的状态，防止连接地址被复用后误伤新连接
+    {
+        std::lock_guard<std::mutex> lock(contextMutex_);
+        auto it = connectionStates_.find(conn);
+        if (it == connectionStates_.end() || it->second != state)
+        {
+            return;
+        }
+    }
+
+    if (!conn->connected())
+    {
+        conn->forceClose();
+        return;
+    }
+
+    HttpResponse response(/* close = */ true);
+    response.setStatusCode(HttpResponse::HttpStatusCode::RequestTimeout);
+    response.setContentType("text/plain; charset=utf-8");
+    response.setBody("408 Request Timeout\n");
+
+    Buffer output;
+    response.appendToBuffer(&output);
+    conn->send(output.retrieveAsString(output.readableBytes()));
+    conn->shutdown();
+}
+
 void HttpServer::handleRequest(Connection* conn,
                                const std::shared_ptr<HttpConnectionState>& state,
                                Buffer* buffer) {
@@ -148,6 +223,8 @@ void HttpServer::handleRequest(Connection* conn,
         const HttpContext::ParseResult parseResult = context->parseRequest(buffer);
         if (parseResult != HttpContext::ParseResult::Ok)
         {
+            cancelRequestDeadline(conn, state);
+
             // 解析失败：按具体原因返回 400/413/414/431，并关闭连接
             HttpResponse response = makeParseErrorResponse(parseResult);
 
@@ -159,8 +236,19 @@ void HttpServer::handleRequest(Connection* conn,
         }
 
         if (!context->getAll()) {
+            // 只有“确实存在半截请求”才启动截止时间：
+            // 空缓冲区 + ExpectRequestLine 表示下一个请求还没开始
+            // 这种情况交给 keep-alive 空闲超时，不能按请求截止时间处理
+            const bool partial = !context->atRequestBoundary() ||
+                                 buffer->readableBytes() > 0;
+            if (partial) {
+                armRequestDeadline(conn, state);
+            }
             return; // 请求还不完整，等下一次数据到来
         }
+
+        // 请求完整：进入 handler 前先取消截止时间
+        cancelRequestDeadline(conn, state);
 
         const HttpRequest& request = context->request();
         // 默认是否关闭由请求的 keep-alive 语义决定；handler 可通过 setCloseConnection 覆盖

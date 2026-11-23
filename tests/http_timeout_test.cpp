@@ -6,6 +6,7 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
+#include <atomic>
 #include <cerrno>
 #include <chrono>
 #include <string>
@@ -189,12 +190,159 @@ void testKeepAliveTimeoutDisabled()
     CHECK(err == EAGAIN || err == EWOULDBLOCK);
 }
 
+void testSlowRequestDeadline()
+{
+    const int port = reserveFreePort();
+    REQUIRE(port > 0);
+
+    HttpServer server(1);
+    server.setStopTimeout(milliseconds(500));
+    server.setKeepAliveTimeout(milliseconds(0)); // 隔离 T3 的空闲定时器
+    server.setRequestTimeout(milliseconds(200));
+    server.addRouteCallback("/", [](const HttpRequest&, HttpResponse& response) {
+        response.setStatusCode(HttpResponse::HttpStatusCode::OK);
+        response.setContentType("text/plain; charset=utf-8");
+        response.setBody("ok\n");
+    });
+
+    REQUIRE(server.start("127.0.0.1", port));
+    std::thread runThread([&]() { server.run(); });
+
+    const int fd = connectTo(port);
+    REQUIRE(fd >= 0);
+    setRecvTimeout(fd, 2500);
+
+    // 只发请求行，头部永远不完整
+    const auto begin = steady_clock::now();
+    REQUIRE(sendAll(fd, "GET / HTTP/1.1\r\n"));
+
+    // 每 50ms 发一个字节，持续 2s。正确实现应在 200ms 左右关闭，
+    // 而不是被每个字节刷新到 2s 之后。
+    std::atomic<bool> stopSender{false};
+    std::thread sender([&]() {
+        for (int i = 0; i < 40 && !stopSender.load(); ++i)
+        {
+            std::this_thread::sleep_for(milliseconds(50));
+            if (stopSender.load() || !sendAll(fd, "X"))
+            {
+                break;
+            }
+        }
+    });
+
+    std::string response;
+    char buf[256];
+    while (true)
+    {
+        const ssize_t n = ::recv(fd, buf, sizeof(buf), 0);
+        if (n <= 0)
+        {
+            break;
+        }
+        response.append(buf, static_cast<size_t>(n));
+        if (response.find("\r\n\r\n") != std::string::npos)
+        {
+            break;
+        }
+    }
+    const auto elapsed = std::chrono::duration_cast<milliseconds>(
+        steady_clock::now() - begin).count();
+
+    stopSender = true;
+    sender.join();
+    ::close(fd);
+    server.stop();
+    runThread.join();
+
+    CHECK(contains(response, "HTTP/1.1 408 Request Timeout"));
+    CHECK(contains(response, "Connection: close"));
+    CHECK(elapsed >= 150);
+    CHECK(elapsed < 1200);
+}
+
+void testCompleteRequestDoesNotTripDeadline()
+{
+    const int port = reserveFreePort();
+    REQUIRE(port > 0);
+
+    HttpServer server(1);
+    server.setStopTimeout(milliseconds(500));
+    server.setKeepAliveTimeout(milliseconds(0));
+    server.setRequestTimeout(milliseconds(200));
+    server.addRouteCallback("/", [](const HttpRequest&, HttpResponse& response) {
+        response.setStatusCode(HttpResponse::HttpStatusCode::OK);
+        response.setContentType("text/plain; charset=utf-8");
+        response.setBody("ok\n");
+    });
+
+    REQUIRE(server.start("127.0.0.1", port));
+    std::thread runThread([&]() { server.run(); });
+
+    const int fd = connectTo(port);
+    REQUIRE(fd >= 0);
+    setRecvTimeout(fd, 1000);
+
+    CHECK(sendAll(fd, "GET / HTTP/1.1\r\nHost: test\r\n\r\n"));
+    CHECK(contains(readHttpResponse(fd), "HTTP/1.1 200 OK"));
+
+    // 超过 requestTimeout，但连接上没有半截请求：
+    // 不应该启动 deadline，也不应该关闭 keep-alive 连接。
+    std::this_thread::sleep_for(milliseconds(300));
+
+    CHECK(sendAll(fd, "GET / HTTP/1.1\r\nHost: test\r\n\r\n"));
+    CHECK(contains(readHttpResponse(fd), "HTTP/1.1 200 OK"));
+
+    ::close(fd);
+    server.stop();
+    runThread.join();
+}
+
+void testRequestTimeoutDisabled()
+{
+    const int port = reserveFreePort();
+    REQUIRE(port > 0);
+
+    HttpServer server(1);
+    server.setStopTimeout(milliseconds(500));
+    server.setKeepAliveTimeout(milliseconds(0));
+    server.setRequestTimeout(milliseconds(0));
+    server.addRouteCallback("/", [](const HttpRequest&, HttpResponse& response) {
+        response.setStatusCode(HttpResponse::HttpStatusCode::OK);
+        response.setContentType("text/plain; charset=utf-8");
+        response.setBody("ok\n");
+    });
+
+    REQUIRE(server.start("127.0.0.1", port));
+    std::thread runThread([&]() { server.run(); });
+
+    const int fd = connectTo(port);
+    REQUIRE(fd >= 0);
+
+    // 半截请求，但 requestTimeout = 0：不应该因 deadline 关闭连接
+    REQUIRE(sendAll(fd, "GET / HTTP/1.1\r\n"));
+
+    setRecvTimeout(fd, 300);
+    char c = 0;
+    const ssize_t n = ::recv(fd, &c, 1, 0);
+    const int err = errno;
+
+    ::close(fd);
+    server.stop();
+    runThread.join();
+
+    CHECK(n < 0);
+    CHECK(err == EAGAIN || err == EWOULDBLOCK);
+}
+
 } // namespace
 
 int main()
 {
     testKeepAliveIdleTimeoutClosesConnection();
     testKeepAliveTimeoutDisabled();
+    testSlowRequestDeadline();
+    testCompleteRequestDoesNotTripDeadline();
+    testRequestTimeoutDisabled();
 
     return testFailureCount() == 0 ? 0 : 1;
 }
