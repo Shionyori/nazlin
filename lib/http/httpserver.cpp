@@ -77,6 +77,8 @@ void HttpServer::onConnection(Connection* conn)
         return;
     }
 
+    conn->setIdleTimeout(keepAliveTimeout_); // 设置 keep-alive 超时
+
     // drain 回调会在连接自己的 ioLoop 上执行
     conn->setDrainCallback([this](Connection* c) { onDrain(c); });
 
