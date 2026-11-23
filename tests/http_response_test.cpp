@@ -48,6 +48,11 @@ void testStatusCodeReasons()
     badRequest.setStatusCode(HttpResponse::HttpStatusCode::BadRequest);
     CHECK(serialize(badRequest).rfind("HTTP/1.1 400 Bad Request\r\n", 0) == 0);
 
+    HttpResponse requestTimeout(/* close = */ true);
+    requestTimeout.setStatusCode(HttpResponse::HttpStatusCode::RequestTimeout);
+    CHECK(serialize(requestTimeout).rfind(
+              "HTTP/1.1 408 Request Timeout\r\n", 0) == 0);
+
     HttpResponse serverError(/* close = */ true);
     serverError.setStatusCode(HttpResponse::HttpStatusCode::InternalServerError);
     CHECK(serialize(serverError).rfind(
