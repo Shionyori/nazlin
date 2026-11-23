@@ -30,6 +30,7 @@ private:
 
     std::atomic<bool> stopping_{false}; // 已进入停止流程，供响应收尾判断
 
+    std::chrono::milliseconds keepAliveTimeout_{std::chrono::seconds(60)}; // 默认 60 秒
 public:
     HttpServer(size_t threadNum = 0);
     ~HttpServer();
@@ -47,8 +48,10 @@ public:
     void run();
     void stop();
 
-    // 等待连接自然排空的最长时间，超时后 forceClose；必须在 stop() 之前设置
+    // 设置等待连接自然排空的最长时间，超时后 forceClose，必须在 stop() 之前调用
     void setStopTimeout(std::chrono::milliseconds timeout) { server_.setStopTimeout(timeout); }
+    // 设置 keep-alive 超时时间，必须在 start() 之前调用
+    void setKeepAliveTimeout(std::chrono::milliseconds timeout) { keepAliveTimeout_ = timeout; }
 
 private:
     void onConnection(Connection* conn);
