@@ -9,10 +9,16 @@
 #include <unordered_map>
 #include <atomic>
 
+#include "eventloop.h"
 #include "httpcontext.h"
 #include "httprequest.h"
 #include "httpresponse.h"
 #include "tcpserver.h"
+
+struct HttpConnectionState {
+    std::shared_ptr<HttpContext> context;
+    EventLoop::TimerId requestDeadlineId{0}; // 0 表示未启动
+};
 
 class HttpServer {
 public:
@@ -23,8 +29,8 @@ private:
     HttpCallback httpCallback_;
     std::map<std::string, HttpCallback> routeCallbacks_; // 路由回调映射，key 为路由路径
 
-    // 连接上下文映射（key 为连接指针，value 为对应的 HttpContext）
-    std::unordered_map<Connection*, std::shared_ptr<HttpContext>> connectionContexts_;
+    // 连接状态映射（key 为连接指针，value 为对应的 HttpConnectionState）
+    std::unordered_map<Connection*, std::shared_ptr<HttpConnectionState>> connectionStates_;
     // 不同连接跑在各自的 ioLoop 线程，会并发访问上面的 map，必须加锁
     std::mutex contextMutex_;
 
@@ -60,5 +66,7 @@ private:
     void onDrain(Connection* conn);
 
     // 处理一个连接上缓冲区里所有已完整的请求（支持 pipelining）
-    void handleRequest(Connection* conn, const std::shared_ptr<HttpContext>& context, Buffer* buffer);
+    void handleRequest(Connection* conn,
+                       const std::shared_ptr<HttpConnectionState>& state,
+                       Buffer* buffer);
 };
