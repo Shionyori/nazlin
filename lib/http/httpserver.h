@@ -37,6 +37,8 @@ private:
     std::atomic<bool> stopping_{false}; // 已进入停止流程，供响应收尾判断
 
     std::chrono::milliseconds keepAliveTimeout_{std::chrono::seconds(60)}; // 默认 60 秒
+    std::chrono::milliseconds requestTimeout_{std::chrono::seconds(10)};   // 默认 10 秒
+
 public:
     HttpServer(size_t threadNum = 0);
     ~HttpServer();
@@ -58,12 +60,22 @@ public:
     void setStopTimeout(std::chrono::milliseconds timeout) { server_.setStopTimeout(timeout); }
     // 设置 keep-alive 超时时间，必须在 start() 之前调用
     void setKeepAliveTimeout(std::chrono::milliseconds timeout) { keepAliveTimeout_ = timeout; }
-
+    // 设置请求超时时间，必须在 start() 之前调用
+    void setRequestTimeout(std::chrono::milliseconds timeout) { requestTimeout_ = timeout; }
+    
 private:
     void onConnection(Connection* conn);
     void onMessage(Connection* conn, Buffer* buf);
     void onClose(Connection* conn);
     void onDrain(Connection* conn);
+
+    // 请求截止时间的启动、取消与到期处理；都必须在连接所属的 ioLoop 线程调用
+    void armRequestDeadline(Connection* conn,
+                            const std::shared_ptr<HttpConnectionState>& state);
+    void cancelRequestDeadline(Connection* conn,
+                               const std::shared_ptr<HttpConnectionState>& state);
+    void handleRequestDeadline(Connection* conn,
+                               const std::shared_ptr<HttpConnectionState>& state);
 
     // 处理一个连接上缓冲区里所有已完整的请求（支持 pipelining）
     void handleRequest(Connection* conn,
