@@ -334,6 +334,119 @@ void testRequestTimeoutDisabled()
     CHECK(err == EAGAIN || err == EWOULDBLOCK);
 }
 
+void testDeadlineResetsPerRequest()
+{
+    const int port = reserveFreePort();
+    REQUIRE(port > 0);
+
+    HttpServer server(1);
+    server.setStopTimeout(milliseconds(500));
+    server.setKeepAliveTimeout(milliseconds(0));
+    server.setRequestTimeout(milliseconds(300));
+    server.addRouteCallback("/", [](const HttpRequest&, HttpResponse& response) {
+        response.setStatusCode(HttpResponse::HttpStatusCode::OK);
+        response.setContentType("text/plain; charset=utf-8");
+        response.setBody("ok\n");
+    });
+
+    REQUIRE(server.start("127.0.0.1", port));
+    std::thread runThread([&]() { server.run(); });
+
+    const int fd = connectTo(port);
+    REQUIRE(fd >= 0);
+    setRecvTimeout(fd, 1500);
+
+    // 让请求 A 先半截，deadline 从 t=0 开始计时
+    REQUIRE(sendAll(fd, "GET / HTTP/1.1\r\n"));
+    std::this_thread::sleep_for(milliseconds(150));
+
+    // A 完成，B 半截：正确实现应取消 A 的 deadline，为 B 重新计时。
+    // 如果沿用连接级 deadline，B 会在约 150ms 后就收到 408。
+    const auto begin = steady_clock::now();
+    REQUIRE(sendAll(fd, "Host: test\r\n\r\nGET /nex"));
+
+    const std::string first = readHttpResponse(fd);
+    CHECK(contains(first, "HTTP/1.1 200 OK"));
+
+    std::string second;
+    char buf[256];
+    while (true)
+    {
+        const ssize_t n = ::recv(fd, buf, sizeof(buf), 0);
+        if (n <= 0)
+        {
+            break;
+        }
+        second.append(buf, static_cast<size_t>(n));
+        if (second.find("\r\n\r\n") != std::string::npos)
+        {
+            break;
+        }
+    }
+    const auto elapsed = std::chrono::duration_cast<milliseconds>(
+        steady_clock::now() - begin).count();
+
+    ::close(fd);
+    server.stop();
+    runThread.join();
+
+    CHECK(contains(second, "HTTP/1.1 408 Request Timeout"));
+    CHECK(elapsed >= 250);
+    CHECK(elapsed < 1000);
+}
+
+void testSlowHandlerNotKilledByIdleTimeout()
+{
+    const int port = reserveFreePort();
+    REQUIRE(port > 0);
+
+    HttpServer server(1);
+    server.setStopTimeout(milliseconds(500));
+    server.setKeepAliveTimeout(milliseconds(300));
+    server.setRequestTimeout(milliseconds(0));
+    server.addRouteCallback("/", [](const HttpRequest&, HttpResponse& response) {
+        // 同步阻塞 ioLoop，让空闲定时器在 handler 执行期间过期
+        std::this_thread::sleep_for(milliseconds(500));
+        response.setStatusCode(HttpResponse::HttpStatusCode::OK);
+        response.setContentType("text/plain; charset=utf-8");
+        response.setBody("ok\n");
+    });
+
+    REQUIRE(server.start("127.0.0.1", port));
+    std::thread runThread([&]() { server.run(); });
+
+    const int fd = connectTo(port);
+    REQUIRE(fd >= 0);
+    setRecvTimeout(fd, 2000);
+
+    const auto begin = steady_clock::now();
+    REQUIRE(sendAll(fd, "GET / HTTP/1.1\r\nHost: test\r\n\r\n"));
+    const std::string response = readHttpResponse(fd);
+    const auto handlerElapsed = std::chrono::duration_cast<milliseconds>(
+        steady_clock::now() - begin).count();
+
+    CHECK(contains(response, "HTTP/1.1 200 OK"));
+    CHECK(handlerElapsed >= 450);
+
+    // handleRead 在 messageCallback 返回后才刷新空闲定时器；
+    // 如果刷新发生在 handler 之前，连接会在响应后立刻关闭。
+    const auto idleBegin = steady_clock::now();
+    setRecvTimeout(fd, 1500);
+    char c = 0;
+    const ssize_t n = ::recv(fd, &c, 1, 0);
+    const int err = errno;
+    const auto idleElapsed = std::chrono::duration_cast<milliseconds>(
+        steady_clock::now() - idleBegin).count();
+
+    ::close(fd);
+    server.stop();
+    runThread.join();
+
+    CHECK(n <= 0);
+    CHECK(!(n < 0 && (err == EAGAIN || err == EWOULDBLOCK)));
+    CHECK(idleElapsed >= 100);
+}
+
 } // namespace
 
 int main()
@@ -343,6 +456,8 @@ int main()
     testSlowRequestDeadline();
     testCompleteRequestDoesNotTripDeadline();
     testRequestTimeoutDisabled();
+    testDeadlineResetsPerRequest();
+    testSlowHandlerNotKilledByIdleTimeout();
 
     return testFailureCount() == 0 ? 0 : 1;
 }
