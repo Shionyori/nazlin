@@ -29,6 +29,7 @@ std::string HttpResponse::reasonPhrase() const {
         case HttpStatusCode::MovedPermanently:  return "Moved Permanently";
         case HttpStatusCode::BadRequest:        return "Bad Request";
         case HttpStatusCode::NotFound:          return "Not Found";
+        case HttpStatusCode::RequestTimeout:    return "Request Timeout";
         case HttpStatusCode::PayloadTooLarge:   return "Payload Too Large";
         case HttpStatusCode::RequestUriTooLong: return "URI Too Long";
         case HttpStatusCode::RequestHeaderFieldsTooLarge:

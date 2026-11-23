@@ -13,6 +13,7 @@ public:
         MovedPermanently = 301,
         BadRequest = 400,
         NotFound = 404,
+        RequestTimeout = 408,
         PayloadTooLarge = 413,
         RequestUriTooLong = 414,
         RequestHeaderFieldsTooLarge = 431,
