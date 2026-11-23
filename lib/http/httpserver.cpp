@@ -1,6 +1,7 @@
 #include "httpserver.h"
 #include <iostream>
 #include <exception>
+#include <utility>
 
 namespace {
 
@@ -46,9 +47,9 @@ HttpServer::HttpServer(size_t threadNum) : server_(threadNum) {
 }
 
 HttpServer::~HttpServer() {
-    // 清理连接上下文
+    // 清理连接状态
     std::lock_guard<std::mutex> lock(contextMutex_);
-    connectionContexts_.clear();
+    connectionStates_.clear();
 }
 
 bool HttpServer::start(const std::string& ip, int port) {
@@ -65,9 +66,9 @@ void HttpServer::stop() {
     // 阻塞：等待空闲连接关闭、在途响应写完、半截请求超时强杀
     server_.stop();
 
-    // 兜底清理：被 forceClose 且没走 onClose 的连接不会自己删除上下文
+    // 兜底清理：被 forceClose 且没走 onClose 的连接不会自己删除状态
     std::lock_guard<std::mutex> lock(contextMutex_);
-    connectionContexts_.clear();
+    connectionStates_.clear();
 }
 
 void HttpServer::onConnection(Connection* conn)
@@ -82,45 +83,49 @@ void HttpServer::onConnection(Connection* conn)
     // drain 回调会在连接自己的 ioLoop 上执行
     conn->setDrainCallback([this](Connection* c) { onDrain(c); });
 
-    // 为新连接创建 HttpContext，并存储在 connectionContexts_ 中
+    // 为新连接创建状态与 HttpContext，并存储在 connectionStates_ 中
+    auto state = std::make_shared<HttpConnectionState>();
+    state->context = std::make_shared<HttpContext>();
+
     std::lock_guard<std::mutex> lock(contextMutex_);
-    connectionContexts_[conn] = std::make_shared<HttpContext>();
+    connectionStates_[conn] = std::move(state);
 }
 
 void HttpServer::onMessage(Connection* conn, Buffer* buf) {
     // 只在锁内取 shared_ptr，解析/业务处理放到锁外，避免长时间持锁
-    std::shared_ptr<HttpContext> context;
+    std::shared_ptr<HttpConnectionState> state;
     {
         std::lock_guard<std::mutex> lock(contextMutex_);
-        auto it = connectionContexts_.find(conn);
-        if (it == connectionContexts_.end()) {
+        auto it = connectionStates_.find(conn);
+        if (it == connectionStates_.end()) {
             return;
         }
-        context = it->second;
+        state = it->second;
     }
 
-    handleRequest(conn, context, buf);
+    handleRequest(conn, state, buf);
 }
 
 void HttpServer::onClose(Connection* conn) {
     std::lock_guard<std::mutex> lock(contextMutex_);
-    connectionContexts_.erase(conn); // 必须清理，否则内存泄漏
+    connectionStates_.erase(conn); // 必须清理，否则内存泄漏
 }
 
 void HttpServer::onDrain(Connection* conn) {
     // 该回调由 Connection::drain() 投递到连接自己的 ioLoop 上执行，
     // 因此可以安全读取 inputBuffer 和 context 的解析状态
-    std::shared_ptr<HttpContext> context;
+    std::shared_ptr<HttpConnectionState> state;
     {
         std::lock_guard<std::mutex> lock(contextMutex_);
-        auto it = connectionContexts_.find(conn);
-        if (it == connectionContexts_.end()) {
+        auto it = connectionStates_.find(conn);
+        if (it == connectionStates_.end()) {
             conn->shutdown();
             return;
         }
-        context = it->second;
+        state = it->second;
     }
 
+    const std::shared_ptr<HttpContext>& context = state->context;
     context->setDraining(true);
 
     // 空闲连接（没有半截请求，也没有待处理数据），立即半关闭
@@ -133,7 +138,11 @@ void HttpServer::onDrain(Connection* conn) {
     // 等待半截请求，如果一直不完整，TcpServer::forceClose() 会在超时后强制关闭连接
 }
 
-void HttpServer::handleRequest(Connection* conn, const std::shared_ptr<HttpContext>& context, Buffer* buffer) {
+void HttpServer::handleRequest(Connection* conn,
+                               const std::shared_ptr<HttpConnectionState>& state,
+                               Buffer* buffer) {
+    const std::shared_ptr<HttpContext>& context = state->context;
+
     // 一次 read 可能包含多个请求（pipelining），循环处理到缓冲区里没有完整请求为止
     while (true) {
         const HttpContext::ParseResult parseResult = context->parseRequest(buffer);
