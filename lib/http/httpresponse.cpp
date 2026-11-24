@@ -1,6 +1,8 @@
 #include "httpresponse.h"
 
 #include <cctype>
+#include <cstdio>
+#include <ctime>
 
 namespace {
 
@@ -16,6 +18,29 @@ std::string toLower(const std::string& s) {
 // Content-Length 由 appendToBuffer 按 body_ 自动计算，忽略用户手动设置的，避免重复
 bool isContentLength(const std::string& field) {
     return toLower(field) == "content-length";
+}
+
+// RFC 1123 格式：Tue, 24 Nov 2026 12:34:56 GMT
+// 用固定英文缩写而不是 strftime("%a/%b")，避免受 locale 影响
+std::string formatHttpDate(std::time_t now)
+{
+    static const char* days[] = {"Sun", "Mon", "Tue", "Wed",
+                                 "Thu", "Fri", "Sat"};
+    static const char* months[] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun",
+                                   "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
+
+    std::tm tm{};
+    if (::gmtime_r(&now, &tm) == nullptr)
+    {
+        return {};
+    }
+
+    char buf[64];
+    std::snprintf(buf, sizeof(buf),
+                  "%s, %02d %s %04d %02d:%02d:%02d GMT",
+                  days[tm.tm_wday], tm.tm_mday, months[tm.tm_mon],
+                  tm.tm_year + 1900, tm.tm_hour, tm.tm_min, tm.tm_sec);
+    return buf;
 }
 
 } // namespace
@@ -43,6 +68,21 @@ void HttpResponse::appendToBuffer(Buffer* output, bool includeBody) const {
     // 状态行
     output->append("HTTP/1.1 " + std::to_string(static_cast<int>(statusCode_)) +
                    " " + reasonPhrase() + "\r\n");
+
+    // Date：HTTP/1.1 响应应带 RFC 1123 时间；用户显式设置时不重复添加
+    bool hasDate = false;
+    for (const auto& header : headers_) {
+        if (toLower(header.first) == "date") {
+            hasDate = true;
+            break;
+        }
+    }
+    if (!hasDate) {
+        const std::string date = formatHttpDate(std::time(nullptr));
+        if (!date.empty()) {
+            output->append("Date: " + date + "\r\n");
+        }
+    }
 
     // 用户自定义头
     for (const auto& header : headers_) {
