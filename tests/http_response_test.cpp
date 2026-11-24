@@ -196,6 +196,18 @@ void testDateHeaderNoDuplicate()
     CHECK(contains(data2, "date: custom2\r\n"));
 }
 
+void testDuplicateResponseHeaders()
+{
+    HttpResponse response(/* close = */ false);
+    response.addHeader("Set-Cookie", "a=1");
+    response.addHeader("Set-Cookie", "b=2");
+
+    const std::string data = serialize(response);
+
+    CHECK(contains(data, "Set-Cookie: a=1\r\n"));
+    CHECK(contains(data, "Set-Cookie: b=2\r\n"));
+}
+
 } // namespace
 
 int main()
@@ -209,6 +221,7 @@ int main()
     testHeadResponseOmitsBody();
     testDateHeaderFormat();
     testDateHeaderNoDuplicate();
+    testDuplicateResponseHeaders();
 
     return testFailureCount() == 0 ? 0 : 1;
 }

@@ -65,6 +65,35 @@ void testKeepAlive()
     CHECK(http10KeepAlive.isKeepAlive());
 }
 
+void testDuplicateRequestHeaders()
+{
+    HttpRequest request;
+    addHeaderLine(request, "Cookie: a=1");
+    addHeaderLine(request, "Cookie: b=2");
+
+    const auto values = request.headerValues("cookie");
+    REQUIRE(values.size() == 2);
+    CHECK(values[0] == "a=1");
+    CHECK(values[1] == "b=2");
+    CHECK(request.header("cookie") == "a=1");
+}
+
+void testKeepAliveWithDuplicateConnectionHeaders()
+{
+    // 多个 Connection 头时，任意一个含 close 都不能保持连接
+    HttpRequest keepAliveThenClose;
+    keepAliveThenClose.setVersion(HttpRequest::Version::HTTP_1_1);
+    addHeaderLine(keepAliveThenClose, "Connection: keep-alive");
+    addHeaderLine(keepAliveThenClose, "Connection: close");
+    CHECK(!keepAliveThenClose.isKeepAlive());
+
+    HttpRequest closeThenKeepAlive;
+    closeThenKeepAlive.setVersion(HttpRequest::Version::HTTP_1_1);
+    addHeaderLine(closeThenKeepAlive, "Connection: close");
+    addHeaderLine(closeThenKeepAlive, "Connection: keep-alive");
+    CHECK(!closeThenKeepAlive.isKeepAlive());
+}
+
 void testReset()
 {
     HttpRequest request;
@@ -90,6 +119,8 @@ int main()
     testContentLength();
     testHeaderLookup();
     testKeepAlive();
+    testDuplicateRequestHeaders();
+    testKeepAliveWithDuplicateConnectionHeaders();
     testReset();
 
     return testFailureCount() == 0 ? 0 : 1;
