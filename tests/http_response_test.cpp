@@ -102,6 +102,21 @@ void testEmptyBody()
     CHECK(contains(data, "Content-Length: 0\r\n"));
 }
 
+void testHeadResponseOmitsBody()
+{
+    HttpResponse response(/* close = */ false);
+    response.setContentType("text/plain");
+    response.setBody("hello");
+
+    Buffer output;
+    response.appendToBuffer(&output, /* includeBody = */ false);
+    const std::string data = output.retrieveAsString(output.readableBytes());
+
+    CHECK(data.rfind("HTTP/1.1 200 OK\r\n", 0) == 0);
+    CHECK(contains(data, "Content-Length: 5\r\n"));
+    CHECK(data.find("hello") == std::string::npos);
+}
+
 } // namespace
 
 int main()
@@ -112,6 +127,7 @@ int main()
     testCustomStatusMessage();
     testUserContentLengthIsIgnored();
     testEmptyBody();
+    testHeadResponseOmitsBody();
 
     return testFailureCount() == 0 ? 0 : 1;
 }

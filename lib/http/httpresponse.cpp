@@ -39,7 +39,7 @@ std::string HttpResponse::reasonPhrase() const {
     }
 }
 
-void HttpResponse::appendToBuffer(Buffer* output) const {
+void HttpResponse::appendToBuffer(Buffer* output, bool includeBody) const {
     // 状态行
     output->append("HTTP/1.1 " + std::to_string(static_cast<int>(statusCode_)) +
                    " " + reasonPhrase() + "\r\n");
@@ -65,6 +65,8 @@ void HttpResponse::appendToBuffer(Buffer* output) const {
 
     output->append("\r\n"); // 头部结束
 
-    // 响应体
-    output->append(body_);
+    // 响应体（HEAD 请求只回头部，但 Content-Length 仍按 body_ 计算）
+    if (includeBody) {
+        output->append(body_);
+    }
 }

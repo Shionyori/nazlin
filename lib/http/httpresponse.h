@@ -48,7 +48,8 @@ public:
     }
 
     // 将 response 内容写入输出缓冲区
-    void appendToBuffer(Buffer* output) const;
+    // includeBody = false 用于 HEAD 请求：仍输出 Content-Length，但不写 body
+    void appendToBuffer(Buffer* output, bool includeBody = true) const;
 
 private:
     // 状态码 -> 默认原因短语（用户未显式设置 statusMessage 时使用）

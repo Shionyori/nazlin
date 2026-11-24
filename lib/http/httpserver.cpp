@@ -207,8 +207,11 @@ void HttpServer::handleRequestDeadline(Connection* conn,
     response.setContentType("text/plain; charset=utf-8");
     response.setBody("408 Request Timeout\n");
 
+    const bool head =
+        state->context->request().method() == HttpRequest::Method::HEAD;
+
     Buffer output;
-    response.appendToBuffer(&output);
+    response.appendToBuffer(&output, !head);
     conn->send(output.retrieveAsString(output.readableBytes()));
     conn->shutdown();
 }
@@ -228,8 +231,11 @@ void HttpServer::handleRequest(Connection* conn,
             // 解析失败：按具体原因返回 400/413/414/431，并关闭连接
             HttpResponse response = makeParseErrorResponse(parseResult);
 
+            const bool head =
+                context->request().method() == HttpRequest::Method::HEAD;
+
             Buffer output;
-            response.appendToBuffer(&output);
+            response.appendToBuffer(&output, !head);
             conn->send(output.retrieveAsString(output.readableBytes()));
             conn->shutdown();
             return;
@@ -296,7 +302,8 @@ void HttpServer::handleRequest(Connection* conn,
         const bool close = response.closeConnection();
 
         Buffer output;
-        response.appendToBuffer(&output);
+        response.appendToBuffer(&output,
+                                request.method() != HttpRequest::Method::HEAD);
         conn->send(output.retrieveAsString(output.readableBytes()));
 
         context->reset(); // 重置上下文，准备解析下一个请求
