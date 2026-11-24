@@ -18,6 +18,7 @@ public:
         RequestUriTooLong = 414,
         RequestHeaderFieldsTooLarge = 431,
         InternalServerError = 500,
+        NotImplemented = 501,
     };
 
 private:

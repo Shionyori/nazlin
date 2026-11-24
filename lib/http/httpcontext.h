@@ -18,6 +18,7 @@ public:
         RequestLineTooLong,
         HeadersTooLarge,
         BodyTooLarge,
+        UnsupportedTransferEncoding,
     };
 
     static constexpr size_t kMaxRequestLineSize = 8 * 1024;
@@ -52,4 +53,7 @@ private:
     bool processRequestLine(const char* begin, const char* end);
     void processHeaders(const char* begin, const char* end);
     void processBody(const char* begin, const char* end);
+
+    // 头部解析完、决定 body 之前检查；目前只接受 identity（等价于没有传输编码）
+    bool hasUnsupportedTransferEncoding() const;
 };

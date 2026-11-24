@@ -60,6 +60,7 @@ std::string HttpResponse::reasonPhrase() const {
         case HttpStatusCode::RequestHeaderFieldsTooLarge:
                                                 return "Request Header Fields Too Large";
         case HttpStatusCode::InternalServerError: return "Internal Server Error";
+        case HttpStatusCode::NotImplemented:    return "Not Implemented";
         default:                                return "Unknown";
     }
 }
