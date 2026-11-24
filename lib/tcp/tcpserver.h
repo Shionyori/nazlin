@@ -25,7 +25,7 @@ private:
     std::unique_ptr<Channel> serverChannel;
 
     // 连接表 connections 会被 mainloop 和各 ioLoop 访问，必须加锁
-    std::unordered_map<int, std::shared_ptr<Connection>> connections;
+    std::unordered_map<Connection*, std::shared_ptr<Connection>> connections;
     std::mutex connectionsMutex;
 
     std::unique_ptr<EventLoopThreadPool> threadPool;

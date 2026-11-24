@@ -248,7 +248,7 @@ void TcpServer::handleAccept()
         {
             // 保护 connections 表，防止多线程访问冲突
             std::lock_guard<std::mutex> lock(connectionsMutex);
-            connections[clientFd] = connection;
+            connections[connection.get()] = connection;
         }
 
         // 在所属 ioLoop 线程中建立连接（注册事件，调用用户回调）
@@ -281,7 +281,6 @@ void TcpServer::onMessage(Connection* conn, Buffer* buffer)
 
 void TcpServer::onClose(Connection* conn)
 {
-    int fd = conn->fd();
     EventLoop* ioLoop = conn->getLoop(); // 获取连接所属的 ioLoop
 
     if (closeCallback)
@@ -290,9 +289,9 @@ void TcpServer::onClose(Connection* conn)
     }
 
     // 连接的关闭操作应该在它所属的 ioLoop 中进行，而非 mainloop，避免跨线程操作
-    ioLoop->queueInLoop([this, fd]() {
+    ioLoop->queueInLoop([this, conn]() {
         std::lock_guard<std::mutex> lock(connectionsMutex);
-        connections.erase(fd);
+        connections.erase(conn);
 
         // 如果正在等待连接排空，且 connections 为空，则通知 stop() 继续执行
         if (stopping_ && connections.empty())
