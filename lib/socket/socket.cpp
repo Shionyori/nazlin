@@ -1,4 +1,5 @@
 #include "socket.h"
+#include "util.h"
 
 #include <cerrno>
 #include <cstring>
@@ -49,7 +50,12 @@ bool Socket::bind(const std::string& ip, int port)
 {
     struct sockaddr_in addr{};
     addr.sin_family = AF_INET;
-    addr.sin_addr.s_addr = inet_addr(ip.c_str());
+    if (!parse_ipv4_address(ip, addr.sin_addr))
+    {
+        std::cerr << "bind() invalid address: " << ip << std::endl;
+        errno = EINVAL;
+        return false;
+    }
     addr.sin_port = htons(port);
     return ::bind(sockfd, (struct sockaddr*)&addr, sizeof(addr)) == 0;
 }
@@ -77,7 +83,12 @@ bool Socket::connect(const std::string& ip, int port)
 {
     struct sockaddr_in addr{};
     addr.sin_family = AF_INET;
-    addr.sin_addr.s_addr = inet_addr(ip.c_str());
+    if (!parse_ipv4_address(ip, addr.sin_addr))
+    {
+        std::cerr << "connect() invalid address: " << ip << std::endl;
+        errno = EINVAL;
+        return false;
+    }
     addr.sin_port = htons(port);
 
     if (::connect(sockfd, (struct sockaddr*)&addr, sizeof(addr)) == 0)
@@ -180,7 +191,12 @@ ssize_t Socket::sendTo(const void* data, size_t len, const std::string &ip, int 
 {
     struct sockaddr_in addr{};
     addr.sin_family = AF_INET;
-    addr.sin_addr.s_addr = inet_addr(ip.c_str());
+    if (!parse_ipv4_address(ip, addr.sin_addr))
+    {
+        std::cerr << "sendTo() invalid address: " << ip << std::endl;
+        errno = EINVAL;
+        return -1;
+    }
     addr.sin_port = htons(port);
 
     ssize_t n;
@@ -209,7 +225,7 @@ ssize_t Socket::recvFrom(void* buf, size_t len, std::string &ip, int &port, int 
     } while (n < 0 && errno == EINTR);
 
     if (n >= 0) {
-        ip = inet_ntoa(addr.sin_addr);
+        ip = format_ipv4_address(addr.sin_addr);
         port = ntohs(addr.sin_port);
     }
     return n;
