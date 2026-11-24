@@ -39,13 +39,23 @@ void HttpRequest::addHeader(const char* start, const char* colon, const char* en
     std::string value(valueBegin, valueEnd);
 
     if (!field.empty()) {
-        headers_[field] = value;
+        headers_.emplace(field, value);
     }
 }
 
 std::string HttpRequest::header(const std::string& field) const {
     auto it = headers_.find(toLower(field));
     return it == headers_.end() ? std::string() : it->second;
+}
+
+std::vector<std::string> HttpRequest::headerValues(const std::string& field) const {
+    std::vector<std::string> values;
+
+    auto range = headers_.equal_range(toLower(field));
+    for (auto it = range.first; it != range.second; ++it) {
+        values.push_back(it->second);
+    }
+    return values;
 }
 
 size_t HttpRequest::contentLength() const {
@@ -74,15 +84,22 @@ size_t HttpRequest::contentLength() const {
 }
 
 bool HttpRequest::isKeepAlive() const {
-    auto it = headers_.find("connection");
-    if (it != headers_.end()) {
+    // 多个 Connection 头时，任意一个含 close 就不能保持连接
+    bool sawKeepAlive = false;
+
+    auto range = headers_.equal_range("connection");
+    for (auto it = range.first; it != range.second; ++it) {
         const std::string value = toLower(it->second);
         if (value.find("close") != std::string::npos) {
             return false;
         }
         if (value.find("keep-alive") != std::string::npos) {
-            return true;
+            sawKeepAlive = true;
         }
+    }
+
+    if (sawKeepAlive) {
+        return true;
     }
     // HTTP/1.1 默认长连接，HTTP/1.0 默认短连接
     return version_ == Version::HTTP_1_1;

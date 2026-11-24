@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <map>
 #include <string>
+#include <vector>
 
 class HttpRequest {
 public:
@@ -30,7 +31,8 @@ private:
     Version version_ = Version::Unknown;
     std::string path_;
     std::string query_;
-    std::map<std::string, std::string> headers_; // key 统一转小写存储，实现大小写不敏感
+    // multimap：保留同名头（例如多个 Cookie）；key 统一转小写存储
+    std::multimap<std::string, std::string> headers_;
     std::string body_;
 
 public:
@@ -53,6 +55,9 @@ public:
 
     // 取不到时返回空串而不是抛异常（HTTP 头都是可选的，缺失是常态）
     std::string header(const std::string& field) const;
+
+    // 返回同名头的全部值，按插入顺序；取不到时返回空 vector
+    std::vector<std::string> headerValues(const std::string& field) const;
 
     // 解析 Content-Length，绝不抛异常（非法值返回 0，超过上限返回 kMaxBodySize + 1）
     size_t contentLength() const;

@@ -24,7 +24,8 @@ private:
     bool closeConnection_;
     HttpStatusCode statusCode_;
     std::string statusMessage_;
-    std::map<std::string, std::string> headers_;
+    // multimap：保留同名头，例如多个 Set-Cookie
+    std::multimap<std::string, std::string> headers_;
     std::string contentType_;
     std::string body_; // 响应体
 
@@ -44,7 +45,7 @@ public:
     const std::string& body() const { return body_; }
 
     void addHeader(const std::string& field, const std::string& value) {
-        headers_[field] = value;
+        headers_.emplace(field, value);
     }
 
     // 将 response 内容写入输出缓冲区
