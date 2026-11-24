@@ -128,6 +128,47 @@ void testHeadersTooLarge()
           HttpContext::ParseResult::HeadersTooLarge);
 }
 
+void testUnsupportedTransferEncoding()
+{
+    {
+        HttpContext context;
+        Buffer buffer;
+        buffer.append("POST /x HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\n");
+        CHECK(context.parseRequest(&buffer) ==
+              HttpContext::ParseResult::UnsupportedTransferEncoding);
+    }
+
+    {
+        HttpContext context;
+        Buffer buffer;
+        buffer.append("POST /x HTTP/1.1\r\nTransfer-Encoding: gzip\r\n\r\n");
+        CHECK(context.parseRequest(&buffer) ==
+              HttpContext::ParseResult::UnsupportedTransferEncoding);
+    }
+
+    {
+        // 多个 Transfer-Encoding 头：任意一个不是 identity 就拒绝
+        HttpContext context;
+        Buffer buffer;
+        buffer.append("POST /x HTTP/1.1\r\n"
+                      "Transfer-Encoding: identity\r\n"
+                      "Transfer-Encoding: chunked\r\n\r\n");
+        CHECK(context.parseRequest(&buffer) ==
+              HttpContext::ParseResult::UnsupportedTransferEncoding);
+    }
+
+    {
+        // identity 视为没有传输编码，继续按 Content-Length 解析
+        HttpContext context;
+        Buffer buffer;
+        buffer.append("POST /x HTTP/1.1\r\n"
+                      "Transfer-Encoding: identity\r\n"
+                      "Content-Length: 0\r\n\r\n");
+        CHECK(context.parseRequest(&buffer) == HttpContext::ParseResult::Ok);
+        CHECK(context.getAll());
+    }
+}
+
 void testReset()
 {
     HttpContext context;
@@ -155,6 +196,7 @@ int main()
     testBodyTooLarge();
     testRequestLineTooLong();
     testHeadersTooLarge();
+    testUnsupportedTransferEncoding();
     testReset();
 
     return testFailureCount() == 0 ? 0 : 1;

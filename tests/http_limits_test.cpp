@@ -138,6 +138,12 @@ int main()
                  "POST /x HTTP/1.1\r\nContent-Length: 70000000\r\n\r\n",
                  "HTTP/1.1 413 Payload Too Large");
 
+    // 暂不支持 chunked：明确拒绝，避免把 chunk 字节当成下一个请求
+    expectStatus(server, port,
+                 "POST /x HTTP/1.1\r\nHost: test\r\n"
+                 "Transfer-Encoding: chunked\r\n\r\n0\r\n\r\n",
+                 "HTTP/1.1 501 Not Implemented");
+
     server.stop();
     runThread.join();
 

@@ -26,6 +26,11 @@ HttpResponse makeParseErrorResponse(HttpContext::ParseResult result)
             response.setBody("413 Payload Too Large\n");
             break;
 
+        case HttpContext::ParseResult::UnsupportedTransferEncoding:
+            response.setStatusCode(HttpResponse::HttpStatusCode::NotImplemented);
+            response.setBody("501 Not Implemented\n");
+            break;
+
         case HttpContext::ParseResult::BadRequest:
         case HttpContext::ParseResult::Ok:
         default:

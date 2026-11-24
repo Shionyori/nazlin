@@ -1,6 +1,7 @@
 #include "httpcontext.h"
 
 #include <algorithm>
+#include <cctype>
 
 HttpContext::ParseResult HttpContext::parseRequest(Buffer* buf) {
     bool keepParsing = true;
@@ -54,6 +55,11 @@ HttpContext::ParseResult HttpContext::parseRequest(Buffer* buf) {
                 // 是否遇到空行（即下一个可读数据是 CRLF，说明头部已经结束）
                 if (crlf == buf->peek()) {
                     buf->retrieveUntil(crlf + 2);
+
+                    // 暂不支持 chunked 等传输编码：明确拒绝，避免把 chunk 数据当成下一个请求
+                    if (hasUnsupportedTransferEncoding()) {
+                        return ParseResult::UnsupportedTransferEncoding;
+                    }
 
                     const size_t len = request_.contentLength();
                     // 解析 Content-Length，决定是否需要解析 body
@@ -154,4 +160,18 @@ void HttpContext::processHeaders(const char* begin, const char* end) {
 
 void HttpContext::processBody(const char* begin, const char* end) {
     request_.setBody(std::string(begin, end));
+}
+
+bool HttpContext::hasUnsupportedTransferEncoding() const {
+    for (const std::string& value : request_.headerValues("transfer-encoding")) {
+        std::string lowered = value;
+        std::transform(lowered.begin(), lowered.end(), lowered.begin(),
+                       [](unsigned char c) {
+                           return static_cast<char>(std::tolower(c));
+                       });
+        if (lowered != "identity") {
+            return true;
+        }
+    }
+    return false;
 }
