@@ -4,6 +4,24 @@
 #include <unistd.h>
 #include <cerrno>
 #include <cstdint>
+#include <exception>
+#include <iostream>
+
+namespace
+{
+class PendingFunctorsGuard
+{
+public:
+    explicit PendingFunctorsGuard(std::atomic<bool>& flag) : flag_(flag) { flag_.store(true); }
+    ~PendingFunctorsGuard() { flag_.store(false); }
+
+    PendingFunctorsGuard(const PendingFunctorsGuard&) = delete;
+    PendingFunctorsGuard& operator=(const PendingFunctorsGuard&) = delete;
+
+private:
+    std::atomic<bool>& flag_;
+};
+} // namespace
 
 EventLoop::EventLoop(int maxEvents)
     : epoll(maxEvents),
@@ -196,19 +214,36 @@ void EventLoop::handleWakeupRead()
 void EventLoop::doPendingFunctors()
 {
     std::vector<std::function<void()>> functors;
-    callingPendingFunctors = true;
 
+    // 用 PendingFunctorsGuard 以 RAII 方式复位 callingPendingFunctors
+    // 守卫在 swap 之前构造，保证 queueInLoop() 在窗口期内仍能看到 true 并唤醒 loop
+    PendingFunctorsGuard guard(callingPendingFunctors);
     {
         std::lock_guard<std::mutex> lock(pendingMutex);
         functors.swap(pendingFunctors);
     }
 
+    // 每个 functor 单独 try/catch，异常记录到 stderr 后继续执行下一个
     for (const auto &fn : functors)
     {
-        fn();
-    }
+        if (!fn)
+        {
+            continue;
+        }
 
-    callingPendingFunctors = false;
+        try
+        {
+            fn();
+        }
+        catch (const std::exception &e)
+        {
+            std::cerr << "EventLoop: pending functor threw: " << e.what() << std::endl;
+        }
+        catch (...)
+        {
+            std::cerr << "EventLoop: pending functor threw an unknown exception" << std::endl;
+        }
+    }
 }
 
 EventLoop::TimerId EventLoop::runAfter(std::chrono::milliseconds delay, std::function<void()> callback)
