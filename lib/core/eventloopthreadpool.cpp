@@ -1,5 +1,8 @@
 #include "eventloopthreadpool.h"
 
+#include <exception>
+#include <iostream>
+
 EventLoopThreadPool::EventLoopThreadPool(EventLoop* baseLoop, size_t numThreads)
     : baseLoop(baseLoop), numThreads(numThreads), next(0)
 {
@@ -8,16 +11,30 @@ EventLoopThreadPool::EventLoopThreadPool(EventLoop* baseLoop, size_t numThreads)
     loops.reserve(numThreads);
 }
 
-void EventLoopThreadPool::start()
+bool EventLoopThreadPool::start()
 {
     for (size_t i = 0; i < numThreads; ++i)
     {
         auto thread = std::make_unique<EventLoopThread>();
-        EventLoop* loop = thread->startLoop();
+
+        EventLoop *loop = nullptr;
+        try
+        {
+            loop = thread->startLoop();
+        }
+        catch (const std::exception &e)
+        {
+            // 允许抛异常后重试，所以这里不能留下半启动的线程
+            std::cerr << "EventLoopThreadPool: thread " << i
+                      << " init failed: " << e.what() << std::endl;
+            stop();
+            return false;
+        }
 
         threads.push_back(std::move(thread));
         loops.push_back(loop);
     }
+    return true;
 }
 
 void EventLoopThreadPool::stop()
