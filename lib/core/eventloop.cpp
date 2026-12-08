@@ -4,6 +4,7 @@
 #include <unistd.h>
 #include <cerrno>
 #include <cstdint>
+#include <cstring>
 #include <exception>
 #include <iostream>
 
@@ -105,33 +106,50 @@ void EventLoop::loop()
     looping = false;
 }
 
-void EventLoop::addChannel(Channel *channel)
+bool EventLoop::addChannel(Channel *channel)
 {
     if (!channel)
     {
-        return;
+        return false;
     }
-    epoll.add(channel);
+    if (!epoll.add(channel))
+    {
+        std::cerr << "epoll add channel failed (fd=" << channel->getFd()
+                  << "): " << std::strerror(errno) << std::endl;
+        return false;
+    }
+    return true;
 }
 
-void EventLoop::updateChannel(Channel *channel)
+bool EventLoop::updateChannel(Channel *channel)
 {
     if (!channel)
     {
-        return;
+        return false;
     }
-    epoll.mod(channel);
+    if (!epoll.mod(channel))
+    {
+        std::cerr << "epoll mod channel failed (fd=" << channel->getFd()
+                  << "): " << std::strerror(errno) << std::endl;
+        return false;
+    }
+    return true;
 }
 
-void EventLoop::removeChannel(Channel *channel)
+bool EventLoop::removeChannel(Channel *channel)
 {
     if (!channel)
     {
-        return;
+        return false;
     }
-    epoll.del(channel);
+    if (!epoll.del(channel))
+    {
+        std::cerr << "epoll del channel failed (fd=" << channel->getFd()
+                  << "): " << std::strerror(errno) << std::endl;
+        return false;
+    }
+    return true;
 }
-
 void EventLoop::quit()
 {
     isQuit = true;

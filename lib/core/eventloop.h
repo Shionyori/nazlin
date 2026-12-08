@@ -42,9 +42,10 @@ public:
     void loop();
     void quit();
 
-    void addChannel(Channel* channel);
-    void updateChannel(Channel* channel);
-    void removeChannel(Channel* channel);
+    // 返回 epoll_ctl 是否成功：监听/连接注册失败必须让调用方看到
+    bool addChannel(Channel* channel);
+    bool updateChannel(Channel* channel);
+    bool removeChannel(Channel* channel);
 
     void runInLoop(const std::function<void()>& cb);
     void queueInLoop(const std::function<void()>& cb);

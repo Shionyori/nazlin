@@ -35,11 +35,13 @@ bool TcpServer::start(const std::string& ip, int port)
     if (!server.bind(ip, port))
     {
         std::cerr << "Server bind failed\n";
+        server.close(); // 释放监听 fd，允许同一个对象重新 start()
         return false;
     }
     if (!server.listen(128))
     {
         std::cerr << "Server listen failed\n";
+        server.close();
         return false;
     }
 
@@ -55,10 +57,23 @@ bool TcpServer::start(const std::string& ip, int port)
     serverChannel->setReadCallback([this]() { this->handleAccept(); }); // 绑定回调
 
     // 启动 subLoop 线程池，后续新连接会按轮询分配到各个 subLoop
-    threadPool->start();
-    
+    if (!threadPool->start())
+    {
+        std::cerr << "Server start thread pool failed\n";
+        serverChannel.reset();
+        server.close();
+        return false;
+    }
+
     // epoll 添加服务器套接字
-    mainloop.addChannel(serverChannel.get());
+    if (!mainloop.addChannel(serverChannel.get()))
+    {
+        std::cerr << "Server add listen channel failed\n";
+        threadPool->stop();
+        serverChannel.reset();
+        server.close();
+        return false;
+    }
 
     std::cout << "Server listening on " << ip << ":" << port << std::endl;
     return true;

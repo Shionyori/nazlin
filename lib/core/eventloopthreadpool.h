@@ -20,7 +20,8 @@ public:
     EventLoopThreadPool(const EventLoopThreadPool&) = delete;
     EventLoopThreadPool& operator=(const EventLoopThreadPool&) = delete;
 
-    void start();
+    // 任一线程初始化失败时返回 false，并回收已经启动的线程
+    bool start();
     void stop(); // 停止线程池中的所有线程和事件循环
     
     EventLoop* getNextLoop();
