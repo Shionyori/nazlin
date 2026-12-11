@@ -5,6 +5,15 @@
 
 #include <unistd.h>
 
+#include <type_traits>
+
+// Channel 不能拷贝/移动：Epoll 里存的是 Channel*，回调也常捕获自身；
+// 一旦允许移动，原地址上的对象就会变成悬空/语义不一致的壳子。
+static_assert(!std::is_copy_constructible<Channel>::value, "Channel 不应可拷贝");
+static_assert(!std::is_copy_assignable<Channel>::value, "Channel 不应可拷贝赋值");
+static_assert(!std::is_move_constructible<Channel>::value, "Channel 不应可移动");
+static_assert(!std::is_move_assignable<Channel>::value, "Channel 不应可移动赋值");
+
 int main()
 {
     // 1) EventLoop 把 epoll_ctl 的结果暴露给调用方，而不是静默吞掉

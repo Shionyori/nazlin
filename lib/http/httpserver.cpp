@@ -102,10 +102,18 @@ void HttpServer::onMessage(Connection* conn, Buffer* buf) {
     {
         std::lock_guard<std::mutex> lock(contextMutex_);
         auto it = connectionStates_.find(conn);
-        if (it == connectionStates_.end()) {
-            return;
+        if (it != connectionStates_.end()) {
+            state = it->second;
         }
-        state = it->second;
+    }
+
+    // 没有 state 说明这个连接已经不在 HTTP 管理下（onClose 跑在 lock 外）
+    // 不能直接 return：缓冲区里的数据不会被消费，LT 模式下 epoll 会反复回调
+    if (!state) {
+        std::cerr << "HttpServer: no state for connection fd " << conn->fd()
+                  << ", closing" << std::endl;
+        conn->forceClose();
+        return;
     }
 
     handleRequest(conn, state, buf);
