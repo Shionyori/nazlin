@@ -50,7 +50,6 @@ public:
     size_t outputBufferBytes() const { return outputBuffer.readableBytes(); }
 
     void connectEstablished();
-    void connectDestroyed();
 
     void send(const std::string& data);
     void shutdown();
@@ -60,7 +59,7 @@ public:
     Buffer* inputBufferPtr() { return &inputBuffer; }
     Buffer* outputBufferPtr() { return &outputBuffer; }
 
-    // 空闲超时；0 表示禁用。应在连接所属 ioLoop 线程调用。
+    // 空闲超时；0 表示禁用，应在连接所属 ioLoop 线程调用
     void setIdleTimeout(std::chrono::milliseconds timeout);
 
 private:

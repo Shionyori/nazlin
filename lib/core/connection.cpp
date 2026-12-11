@@ -44,15 +44,6 @@ void Connection::connectEstablished()
     refreshIdleTimer();
 }
 
-void Connection::connectDestroyed()
-{
-    if (state == State::Connected)
-    {
-        setState(State::Disconnected);
-        loop->removeChannel(channel.get());
-    }
-}
-
 void Connection::send(const std::string& data)
 {
     // 如果当前线程是 EventLoop 所在的线程，直接调用 sendInLoop 发送数据

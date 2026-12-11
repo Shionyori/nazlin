@@ -23,11 +23,13 @@ public:
     Channel(int fd, Socket* sock = nullptr) : fd(fd), events(0), revents(0), socket(sock) {}
     ~Channel() = default;
 
-    // 禁止拷贝，允许移动
+    // 禁止拷贝与移动
+    // Channel 对象的生命周期由 EventLoop 管理，EventLoop 里存的是 Channel*，回调也常捕获自身
+    // 一旦允许移动，原地址上的对象就会变成悬空/语义不一致的壳子
     Channel(const Channel&) = delete;
     Channel& operator=(const Channel&) = delete;
-    Channel(Channel&&) = default;
-    Channel& operator=(Channel&&) = default;
+    Channel(Channel&&) = delete;
+    Channel& operator=(Channel&&) = delete;
 
     int getFd() const { return fd; }
     Socket* getSocket() const { return socket; }
