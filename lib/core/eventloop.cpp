@@ -5,6 +5,7 @@
 #include <cerrno>
 #include <cstdint>
 #include <cstring>
+#include <cassert>
 #include <exception>
 #include <iostream>
 
@@ -108,6 +109,9 @@ void EventLoop::loop()
 
 bool EventLoop::addChannel(Channel *channel)
 {
+    // 契约：只能在 loop 线程注册；loop 启动前（TcpServer::start）例外
+    assert((!looping.load() || isInLoopThread()) && "addChannel must be called in loop thread");
+
     if (!channel)
     {
         return false;
@@ -123,6 +127,8 @@ bool EventLoop::addChannel(Channel *channel)
 
 bool EventLoop::updateChannel(Channel *channel)
 {
+    assert((!looping.load() || isInLoopThread()) && "updateChannel must be called in loop thread");
+
     if (!channel)
     {
         return false;
@@ -138,6 +144,8 @@ bool EventLoop::updateChannel(Channel *channel)
 
 bool EventLoop::removeChannel(Channel *channel)
 {
+    assert((!looping.load() || isInLoopThread()) && "removeChannel must be called in loop thread");
+
     if (!channel)
     {
         return false;

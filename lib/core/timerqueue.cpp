@@ -133,7 +133,11 @@ void TimerQueue::handleRead()
         // 周期性定时器先重新入队，保证回调中 cancel(id) 能生效
         if (entry.is_periodic)
         {
+            // 用 now + interval（now 是本轮 handleRead 的起点）而不是 entry.expiration + interval
+            // 因为重新入队发生在回调之前，回调自身的耗时不会累积到后续周期，周期不会逐次漂移
+            // 回调阻塞超过一个周期的代价，只是恢复时立即补发一次，不会连发
             entry.expiration = now + entry.interval;
+
             auto newIt = timers_.emplace(entry.expiration, entry);
             index_[entry.id] = newIt;
         }
