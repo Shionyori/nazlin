@@ -1,5 +1,6 @@
 #include "socket.h"
 #include "util.h"
+#include "logger.h"
 
 #include <cerrno>
 #include <cstring>
@@ -32,7 +33,7 @@ bool Socket::create(int domain, int type, int protocol)
     sockfd = ::socket(domain, type, protocol);
     if (sockfd < 0)
     {
-        std::cerr << "socket() failed: " << std::strerror(errno) << std::endl;
+        LOG_ERROR("socket") << "socket() failed: " << std::strerror(errno);
         return false;
     }
 
@@ -40,7 +41,7 @@ bool Socket::create(int domain, int type, int protocol)
     int opt = 1;
     if (::setsockopt(sockfd, SOL_SOCKET, SO_REUSEADDR, &opt, sizeof(opt)) < 0)
     {
-        std::cerr << "setsockopt(SO_REUSEADDR) failed: " << std::strerror(errno) << std::endl;
+        LOG_WARN("socket") << "setsockopt(SO_REUSEADDR) failed: " << std::strerror(errno);
         // 设置失败不致命，继续使用该套接字
     }
     return true;
@@ -52,7 +53,7 @@ bool Socket::bind(const std::string& ip, int port)
     addr.sin_family = AF_INET;
     if (!parse_ipv4_address(ip, addr.sin_addr))
     {
-        std::cerr << "bind() invalid address: " << ip << std::endl;
+        LOG_ERROR("socket") << "bind() invalid address: " << ip;
         errno = EINVAL;
         return false;
     }
@@ -85,7 +86,7 @@ bool Socket::connect(const std::string& ip, int port)
     addr.sin_family = AF_INET;
     if (!parse_ipv4_address(ip, addr.sin_addr))
     {
-        std::cerr << "connect() invalid address: " << ip << std::endl;
+        LOG_ERROR("socket") << "connect() invalid address: " << ip;
         errno = EINVAL;
         return false;
     }
@@ -193,7 +194,7 @@ ssize_t Socket::sendTo(const void* data, size_t len, const std::string &ip, int 
     addr.sin_family = AF_INET;
     if (!parse_ipv4_address(ip, addr.sin_addr))
     {
-        std::cerr << "sendTo() invalid address: " << ip << std::endl;
+        LOG_ERROR("socket") << "sendTo() invalid address: " << ip;
         errno = EINVAL;
         return -1;
     }

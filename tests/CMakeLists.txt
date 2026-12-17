@@ -9,6 +9,7 @@ function(nl_add_test name)
 endfunction()
 
 nl_add_test(buffer_test buffer_test.cpp)
+nl_add_test(logger_test logger_test.cpp)
 nl_add_test(http_context_test http_context_test.cpp)
 nl_add_test(http_request_test http_request_test.cpp)
 nl_add_test(http_response_test http_response_test.cpp)

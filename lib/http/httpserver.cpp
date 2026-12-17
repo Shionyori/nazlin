@@ -1,4 +1,6 @@
 #include "httpserver.h"
+#include "logger.h"
+
 #include <iostream>
 #include <exception>
 #include <utility>
@@ -110,8 +112,7 @@ void HttpServer::onMessage(Connection* conn, Buffer* buf) {
     // 没有 state 说明这个连接已经不在 HTTP 管理下（onClose 跑在 lock 外）
     // 不能直接 return：缓冲区里的数据不会被消费，LT 模式下 epoll 会反复回调
     if (!state) {
-        std::cerr << "HttpServer: no state for connection fd " << conn->fd()
-                  << ", closing" << std::endl;
+        LOG_WARN("http") << "no state for connection fd " << conn->fd() << ", closing";
         conn->forceClose();
         return;
     }
@@ -291,14 +292,14 @@ void HttpServer::handleRequest(Connection* conn,
                 response.setCloseConnection(true); // 没有回调就关闭连接，避免客户端一直等待
             }
         } catch (const std::exception& e) {
-            std::cerr << "Exception in request handler: " << e.what() << std::endl;
+            LOG_ERROR("http") << "Exception in request handler: " << e.what();
 
             response = HttpResponse(/* close = */ true);
             response.setStatusCode(HttpResponse::HttpStatusCode::InternalServerError);
             response.setContentType("text/plain; charset=utf-8");
             response.setBody("500 Internal Server Error\n");
         } catch (...) {
-            std::cerr << "Unknown exception in request handler" << std::endl;
+            LOG_ERROR("http") << "Unknown exception in request handler";
 
             response = HttpResponse(/* close = */ true);
             response.setStatusCode(HttpResponse::HttpStatusCode::InternalServerError);

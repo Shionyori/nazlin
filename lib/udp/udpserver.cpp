@@ -1,4 +1,6 @@
 #include "udpserver.h"
+#include "logger.h"
+
 #include <iostream>
 
 UdpServer::~UdpServer() {
@@ -9,17 +11,17 @@ void UdpServer::start(const std::string &ip, int port)
 {
     if (!server.create(AF_INET, SOCK_DGRAM, IPPROTO_UDP))
     {
-        std::cerr << "Server create failed\n";
+        LOG_ERROR("udp") << "Server create failed";
         return;
     }
 
     if (!server.bind(ip, port))
     {
-        std::cerr << "Server bind failed\n";
+        LOG_ERROR("udp") << "Server bind failed";
         return;
     }
 
-    std::cout << "Server listening on " << ip << ":" << port << std::endl;
+    LOG_INFO("udp") << "Server listening on " << ip << ":" << port;
 }
 
 void UdpServer::run()
@@ -32,7 +34,7 @@ void UdpServer::run()
         std::string data = server.recvFrom(1024, client_ip, client_port);
         if (!data.empty())
         {
-            std::cout << "Received from " << client_ip << ":" << client_port << " - " << data << std::endl;
+            LOG_INFO("udp") << "Received from " << client_ip << ":" << client_port << " - " << data;
 
             // 回显数据
             server.sendTo(data, client_ip, client_port);

@@ -1,4 +1,5 @@
 #include "connection.h"
+#include "logger.h"
 
 #include <cerrno>
 #include <sys/epoll.h>
@@ -269,11 +270,11 @@ void Connection::handleError()
     socklen_t len = sizeof(err);
     if (getsockopt(socket.getFd(), SOL_SOCKET, SO_ERROR, &err, &len) == 0 && err != 0)
     {
-        std::cerr << "Connection error: " << strerror(err) << std::endl;
+        LOG_WARN("conn") << "Connection error: " << strerror(err);
     }
     else
     {
-        std::cerr << "Connection error: HUP" << std::endl;
+        LOG_WARN("conn") << "Connection error: HUP";
     }
 
     handleClose();
@@ -341,10 +342,10 @@ bool Connection::appendOutput(const char* data, size_t len)
     if (current > outputBufferLimit_ ||
         len > outputBufferLimit_ - current)
     {
-        std::cerr << "Connection output buffer limit exceeded: fd=" << socket.getFd()
-                  << " current=" << current
-                  << " append=" << len
-                  << " limit=" << outputBufferLimit_ << std::endl;
+        LOG_ERROR("conn") << "Connection output buffer limit exceeded: fd=" << socket.getFd()
+                           << " current=" << current
+                           << " append=" << len
+                           << " limit=" << outputBufferLimit_;
         forceCloseInLoop();
         return false;
     }

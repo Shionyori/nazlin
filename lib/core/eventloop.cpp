@@ -1,4 +1,5 @@
 #include "eventloop.h"
+#include "logger.h"
 
 #include <sys/eventfd.h>
 #include <unistd.h>
@@ -118,8 +119,8 @@ bool EventLoop::addChannel(Channel *channel)
     }
     if (!epoll.add(channel))
     {
-        std::cerr << "epoll add channel failed (fd=" << channel->getFd()
-                  << "): " << std::strerror(errno) << std::endl;
+        LOG_ERROR("eventloop") << "epoll add channel failed (fd=" << channel->getFd()
+                                << "): " << std::strerror(errno);
         return false;
     }
     return true;
@@ -135,8 +136,8 @@ bool EventLoop::updateChannel(Channel *channel)
     }
     if (!epoll.mod(channel))
     {
-        std::cerr << "epoll mod channel failed (fd=" << channel->getFd()
-                  << "): " << std::strerror(errno) << std::endl;
+        LOG_ERROR("eventloop") << "epoll mod channel failed (fd=" << channel->getFd()
+                                << "): " << std::strerror(errno);
         return false;
     }
     return true;
@@ -152,8 +153,8 @@ bool EventLoop::removeChannel(Channel *channel)
     }
     if (!epoll.del(channel))
     {
-        std::cerr << "epoll del channel failed (fd=" << channel->getFd()
-                  << "): " << std::strerror(errno) << std::endl;
+        LOG_ERROR("eventloop") << "epoll del channel failed (fd=" << channel->getFd()
+                                << "): " << std::strerror(errno);
         return false;
     }
     return true;
@@ -263,11 +264,11 @@ void EventLoop::doPendingFunctors()
         }
         catch (const std::exception &e)
         {
-            std::cerr << "EventLoop: pending functor threw: " << e.what() << std::endl;
+            LOG_ERROR("eventloop") << "pending functor threw: " << e.what();
         }
         catch (...)
         {
-            std::cerr << "EventLoop: pending functor threw an unknown exception" << std::endl;
+            LOG_ERROR("eventloop") << "pending functor threw an unknown exception";
         }
     }
 }
