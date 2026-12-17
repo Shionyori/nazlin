@@ -1,4 +1,6 @@
 #include "udpclient.h"
+#include "logger.h"
+
 #include <iostream>
 
 UdpClient::~UdpClient() {
@@ -9,7 +11,7 @@ void UdpClient::init()
 {
     if (!client.create(AF_INET, SOCK_DGRAM, IPPROTO_UDP))
     {
-        std::cerr << "Client create failed\n";
+        LOG_ERROR("udp") << "Client create failed";
         return;
     }
 }

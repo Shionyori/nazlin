@@ -1,4 +1,6 @@
 #include "epoll.h"
+#include "logger.h"
+
 #include <unistd.h>
 #include <iostream>
 #include <cstring>
@@ -46,7 +48,7 @@ int Epoll::wait(int timeout)
     } while (n < 0 && errno == EINTR); // 如果被信号中断，继续等待
     if (n < 0) {
         // 打印错误信息
-        std::cerr << "epoll_wait error: " << std::strerror(errno) << std::endl;
+        LOG_ERROR("epoll") << "epoll_wait error: " << std::strerror(errno);
         return -1;
     }
     return n;

@@ -1,4 +1,6 @@
 #include "tcpserver.h"
+#include "logger.h"
+
 #include <cerrno>
 #include <cstring>
 #include <fcntl.h>
@@ -26,7 +28,7 @@ bool TcpServer::start(const std::string& ip, int port)
 {
     if (!server.create(AF_INET, SOCK_STREAM, IPPROTO_TCP))
     {
-        std::cerr << "Server create failed\n";
+        LOG_ERROR("tcp") << "Server create failed";
         return false;
     }
 
@@ -34,13 +36,13 @@ bool TcpServer::start(const std::string& ip, int port)
 
     if (!server.bind(ip, port))
     {
-        std::cerr << "Server bind failed\n";
+        LOG_ERROR("tcp") << "Server bind failed";
         server.close(); // 释放监听 fd，允许同一个对象重新 start()
         return false;
     }
     if (!server.listen(128))
     {
-        std::cerr << "Server listen failed\n";
+        LOG_ERROR("tcp") << "Server listen failed";
         server.close();
         return false;
     }
@@ -48,7 +50,7 @@ bool TcpServer::start(const std::string& ip, int port)
     idleFd_ = ::open("/dev/null", O_RDONLY | O_CLOEXEC); // 打开一个空闲文件描述符，用于处理 EMFILE 错误
     if (idleFd_ < 0)
     {
-        std::cerr << "open idle fd failed: " << std::strerror(errno) << std::endl;
+        LOG_WARN("tcp") << "open idle fd failed: " << std::strerror(errno);
         // 继续运行，只是 EMFILE 时可能无法接受新连接
     }
 
@@ -59,7 +61,7 @@ bool TcpServer::start(const std::string& ip, int port)
     // 启动 subLoop 线程池，后续新连接会按轮询分配到各个 subLoop
     if (!threadPool->start())
     {
-        std::cerr << "Server start thread pool failed\n";
+        LOG_ERROR("tcp") << "Server start thread pool failed";
         serverChannel.reset();
         server.close();
         return false;
@@ -68,14 +70,14 @@ bool TcpServer::start(const std::string& ip, int port)
     // epoll 添加服务器套接字
     if (!mainloop.addChannel(serverChannel.get()))
     {
-        std::cerr << "Server add listen channel failed\n";
+        LOG_ERROR("tcp") << "Server add listen channel failed";
         threadPool->stop();
         serverChannel.reset();
         server.close();
         return false;
     }
 
-    std::cout << "Server listening on " << ip << ":" << port << std::endl;
+    LOG_INFO("tcp") << "Server listening on " << ip << ":" << port;
     return true;
 }
 
@@ -214,7 +216,7 @@ void TcpServer::handleAccept()
             {
                 if (idleFd_ < 0)
                 {
-                    std::cerr << "accept failed: fd exhausted, no idle fd\n";
+                    LOG_WARN("tcp") << "accept failed: fd exhausted, no idle fd";
                     break;
                 }
 
@@ -235,21 +237,21 @@ void TcpServer::handleAccept()
                 idleFd_ = ::open("/dev/null", O_RDONLY | O_CLOEXEC);
                 if (idleFd_ < 0)
                 {
-                    std::cerr << "reopen idle fd failed: "
-                              << std::strerror(errno) << std::endl;
+                    LOG_ERROR("tcp") << "reopen idle fd failed: "
+                                      << std::strerror(errno);
                     break;
                 }
                 continue;
             }
             // 4. 其他错误
-            std::cerr << "accept failed: " << std::strerror(errno) << std::endl;
+            LOG_ERROR("tcp") << "accept failed: " << std::strerror(errno);
             break;
         }
 
         set_non_blocking(client.getFd()); // 设置客户端套接字为非阻塞模式
 
         int clientFd = client.getFd();
-        std::cout << "New client connected: " << clientFd << std::endl;
+        LOG_INFO("tcp") << "New client connected: " << clientFd;
 
         EventLoop* ioLoop = threadPool->getNextLoop();
         auto connection = std::make_shared<Connection>(ioLoop, std::move(client));

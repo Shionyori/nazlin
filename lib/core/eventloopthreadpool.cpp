@@ -1,4 +1,5 @@
 #include "eventloopthreadpool.h"
+#include "logger.h"
 
 #include <exception>
 #include <iostream>
@@ -25,8 +26,8 @@ bool EventLoopThreadPool::start()
         catch (const std::exception &e)
         {
             // 允许抛异常后重试，所以这里不能留下半启动的线程
-            std::cerr << "EventLoopThreadPool: thread " << i
-                      << " init failed: " << e.what() << std::endl;
+            LOG_ERROR("eventloop") << "EventLoopThreadPool: thread " << i
+                                    << " init failed: " << e.what();
             stop();
             return false;
         }

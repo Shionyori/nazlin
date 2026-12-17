@@ -30,12 +30,18 @@ endif()
 
 set(NL_INCLUDE_DIRS
     ${CMAKE_CURRENT_SOURCE_DIR}/lib
+    ${CMAKE_CURRENT_SOURCE_DIR}/lib/base
     ${CMAKE_CURRENT_SOURCE_DIR}/lib/core
     ${CMAKE_CURRENT_SOURCE_DIR}/lib/socket
     ${CMAKE_CURRENT_SOURCE_DIR}/lib/tcp
     ${CMAKE_CURRENT_SOURCE_DIR}/lib/udp
     ${CMAKE_CURRENT_SOURCE_DIR}/lib/http
 )
+
+add_library(nl-base STATIC
+    lib/base/logger.cpp
+)
+target_include_directories(nl-base PUBLIC ${NL_INCLUDE_DIRS})
 
 add_library(nl-core STATIC
     lib/core/buffer.cpp
@@ -52,6 +58,7 @@ target_include_directories(nl-core PUBLIC ${NL_INCLUDE_DIRS})
 add_library(nl-socket STATIC
     lib/socket/socket.cpp
 )
+target_link_libraries(nl-socket PUBLIC nl-base)
 target_include_directories(nl-socket PUBLIC ${NL_INCLUDE_DIRS})
 
 # nl-core 的 Connection 直接调用 Socket，必须显式声明依赖

@@ -1,4 +1,5 @@
 #include "timerqueue.h"
+#include "logger.h"
 
 #include <sys/timerfd.h>
 #include <unistd.h>
@@ -67,7 +68,7 @@ void TimerQueue::armTimer()
 
     if (::timerfd_settime(fd_, 0, &spec, nullptr) < 0)
     {
-        std::cerr << "timerfd_settime failed: " << std::strerror(errno) << std::endl;
+        LOG_ERROR("timer") << "timerfd_settime failed: " << std::strerror(errno);
     }
 }
 
@@ -151,12 +152,12 @@ void TimerQueue::handleRead()
         }
         catch (const std::exception& e)
         {
-            std::cerr << "TimerQueue callback exception: "
-                      << e.what() << std::endl;
+            LOG_ERROR("timer") << "TimerQueue callback exception: "
+                               << e.what();
         }
         catch (...)
         {
-            std::cerr << "TimerQueue callback unknown exception" << std::endl;
+            LOG_ERROR("timer") << "TimerQueue callback unknown exception";
         }
     }
 
