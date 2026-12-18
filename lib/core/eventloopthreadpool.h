@@ -1,7 +1,7 @@
 #pragma once
 
-#include "eventloop.h"
-#include "eventloopthread.h"
+#include "core/eventloop.h"
+#include "core/eventloopthread.h"
 #include <vector>
 #include <memory>
 

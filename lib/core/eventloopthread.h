@@ -1,6 +1,6 @@
 #pragma once
 
-#include "eventloop.h"
+#include "core/eventloop.h"
 #include <thread>
 #include <functional>
 #include <memory>

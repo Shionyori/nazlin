@@ -1,5 +1,5 @@
-#include "httpcontext.h"
-#include "httpserver.h"
+#include "http/httpcontext.h"
+#include "http/httpserver.h"
 #include "test_common.h"
 
 #include <arpa/inet.h>
@@ -96,8 +96,7 @@ std::string readHttpResponse(int fd)
     return data;
 }
 
-void expectStatus(HttpServer& server, int port,
-                  const std::string& request, const std::string& status)
+void expectStatus(int port, const std::string& request, const std::string& status)
 {
     const int fd = connectTo(port);
     REQUIRE(fd >= 0);
@@ -121,7 +120,7 @@ int main()
     REQUIRE(server.start("127.0.0.1", port));
     std::thread runThread([&]() { server.run(); });
 
-    expectStatus(server, port,
+    expectStatus(port,
                  "GET /" + std::string(HttpContext::kMaxRequestLineSize, 'a') +
                      " HTTP/1.1\r\n\r\n",
                  "HTTP/1.1 414 URI Too Long");
@@ -132,14 +131,14 @@ int main()
         largeHeaders += "X-Test: a\r\n";
     }
     largeHeaders += "\r\n";
-    expectStatus(server, port, largeHeaders, "HTTP/1.1 431 Request Header Fields Too Large");
+    expectStatus(port, largeHeaders, "HTTP/1.1 431 Request Header Fields Too Large");
 
-    expectStatus(server, port,
+    expectStatus(port,
                  "POST /x HTTP/1.1\r\nContent-Length: 70000000\r\n\r\n",
                  "HTTP/1.1 413 Payload Too Large");
 
     // 暂不支持 chunked：明确拒绝，避免把 chunk 字节当成下一个请求
-    expectStatus(server, port,
+    expectStatus(port,
                  "POST /x HTTP/1.1\r\nHost: test\r\n"
                  "Transfer-Encoding: chunked\r\n\r\n0\r\n\r\n",
                  "HTTP/1.1 501 Not Implemented");

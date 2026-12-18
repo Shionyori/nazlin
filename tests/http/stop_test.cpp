@@ -1,5 +1,5 @@
-#include "httpserver.h"
-#include "tcpserver.h"
+#include "http/httpserver.h"
+#include "tcp/tcpserver.h"
 #include "test_common.h"
 
 #include <arpa/inet.h>

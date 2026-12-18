@@ -2,7 +2,7 @@
 
 #include <sys/epoll.h>
 #include <vector>
-#include "channel.h"
+#include "core/channel.h"
 
 class Epoll {
 private:

@@ -1,13 +1,13 @@
 #pragma once
 
-#include "socket.h"
+#include "socket/socket.h"
 #include <unordered_map>
 #include <memory>
-#include "channel.h"
-#include "eventloop.h"
-#include "connection.h"
-#include "buffer.h"
-#include "eventloopthreadpool.h"
+#include "core/channel.h"
+#include "core/eventloop.h"
+#include "core/connection.h"
+#include "core/buffer.h"
+#include "core/eventloopthreadpool.h"
 #include <cstddef>
 #include <mutex>
 #include <atomic>

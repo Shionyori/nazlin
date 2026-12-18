@@ -1,5 +1,5 @@
-#include "udpclient.h"
-#include "logger.h"
+#include "udp/udpclient.h"
+#include "base/logger.h"
 
 #include <iostream>
 

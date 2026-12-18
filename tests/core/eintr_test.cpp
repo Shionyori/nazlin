@@ -1,7 +1,7 @@
-#include "buffer.h"
-#include "channel.h"
-#include "epoll.h"
-#include "socket.h"
+#include "core/buffer.h"
+#include "core/channel.h"
+#include "core/epoll.h"
+#include "socket/socket.h"
 
 #include <pthread.h>
 #include <signal.h>

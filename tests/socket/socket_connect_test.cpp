@@ -1,6 +1,6 @@
-#include "socket.h"
+#include "socket/socket.h"
 #include "test_common.h"
-#include "util.h"
+#include "socket/util.h"
 
 #include <cerrno>
 
