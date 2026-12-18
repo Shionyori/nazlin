@@ -14,11 +14,9 @@
 #include <chrono>
 #include <condition_variable>
 
-using namespace nl;
-
 class TcpServer {
 private:
-    Socket server;
+    nl::Socket server;
     EventLoop mainloop;
     size_t numThreads;
 

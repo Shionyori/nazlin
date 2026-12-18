@@ -1,7 +1,5 @@
 #include "socket.h"
 
-using namespace nl;
-
 class UdpClient {
 public:
     UdpClient() = default;
@@ -16,5 +14,5 @@ public:
     std::string recvFrom(size_t max_len, std::string &ip, int &port);
     
 private:
-    Socket client;
+    nl::Socket client;
 };

@@ -3,7 +3,7 @@ cmake_minimum_required(VERSION 3.10)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-project(network-learn)
+project(nazlin)
 
 option(NL_BUILD_TESTS "Build tests" ON)
 option(NL_WARNINGS "Enable common compiler warnings" ON)

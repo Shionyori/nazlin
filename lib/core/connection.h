@@ -11,8 +11,6 @@
 
 #include <chrono>
 
-using namespace nl;
-
 class Connection : public std::enable_shared_from_this<Connection> {
 public:
     using ConnectionCallback = std::function<void(Connection*)>;
@@ -22,7 +20,7 @@ public:
     // 输出缓冲水位回调
     using WaterMarkCallback = std::function<void(Connection*, size_t)>;
 
-    Connection(EventLoop* loop, Socket&& socket);
+    Connection(EventLoop* loop, nl::Socket&& socket);
     ~Connection();
 
     Connection(const Connection&) = delete;
@@ -93,7 +91,7 @@ private:
 
 private:
     EventLoop* loop;
-    Socket socket;
+    nl::Socket socket;
     std::unique_ptr<Channel> channel;
 
     State state;

@@ -1,7 +1,5 @@
 #include "socket.h"
 
-using namespace nl;
-
 class UdpServer {
 public:
     UdpServer() = default;
@@ -14,5 +12,5 @@ public:
     void run();
 
 private:
-    Socket server;
+    nl::Socket server;
 };
