@@ -196,7 +196,7 @@ void TcpServer::handleAccept()
 {
     while (true)
     {
-        Socket client = server.accept();
+        nl::Socket client = server.accept();
 
         // 处理 accept 失败的情况
         if (!client.isValid())
@@ -226,7 +226,7 @@ void TcpServer::handleAccept()
 
                 // 接受并立刻关闭一个连接，给 epoll 一个推进的机会
                 {
-                    Socket dropped = server.accept();
+                    nl::Socket dropped = server.accept();
                     if (dropped.isValid())
                     {
                         dropped.close();

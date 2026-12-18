@@ -4,8 +4,6 @@
 #include <sys/epoll.h>
 #include "socket.h"
 
-using namespace nl;
-
 class Channel {
 private:
     int fd;
@@ -13,14 +11,14 @@ private:
     uint32_t events;
     uint32_t revents;
 
-    Socket* socket;
+    nl::Socket* socket;
 
     std::function<void()> readCallback;
     std::function<void()> writeCallback;
     std::function<void()> errorCallback;
 
 public:
-    Channel(int fd, Socket* sock = nullptr) : fd(fd), events(0), revents(0), socket(sock) {}
+    Channel(int fd, nl::Socket* sock = nullptr) : fd(fd), events(0), revents(0), socket(sock) {}
     ~Channel() = default;
 
     // 禁止拷贝与移动
@@ -32,7 +30,7 @@ public:
     Channel& operator=(Channel&&) = delete;
 
     int getFd() const { return fd; }
-    Socket* getSocket() const { return socket; }
+    nl::Socket* getSocket() const { return socket; }
 
     uint32_t getEvents() const { return events; }
     uint32_t getRevents() const { return revents; }

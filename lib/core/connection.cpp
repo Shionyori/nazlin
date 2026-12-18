@@ -8,7 +8,7 @@
 #include <iostream>
 #include <cstring>
 
-Connection::Connection(EventLoop* loop_, Socket&& socket_)
+Connection::Connection(EventLoop* loop_, nl::Socket&& socket_)
     : loop(loop_),
       socket(std::move(socket_)),
       channel(std::make_unique<Channel>(socket.getFd(), &socket)),

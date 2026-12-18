@@ -2,11 +2,9 @@
 
 #include "socket.h"
 
-using namespace nl;
-
 class TcpClient {
 private:
-    Socket client;
+    nl::Socket client;
 
 public:
     TcpClient() = default;
