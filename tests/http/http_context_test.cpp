@@ -1,5 +1,5 @@
-#include "httpcontext.h"
-#include "httprequest.h"
+#include "http/httpcontext.h"
+#include "http/httprequest.h"
 #include "test_common.h"
 
 #include <string>

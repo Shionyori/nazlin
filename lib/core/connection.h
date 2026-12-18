@@ -4,10 +4,10 @@
 #include <memory>
 #include <string>
 
-#include "buffer.h"
-#include "channel.h"
-#include "eventloop.h"
-#include "socket.h"
+#include "core/buffer.h"
+#include "core/channel.h"
+#include "core/eventloop.h"
+#include "socket/socket.h"
 
 #include <chrono>
 

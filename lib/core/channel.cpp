@@ -1,4 +1,4 @@
-#include "channel.h"
+#include "core/channel.h"
 
 void Channel::handleEvent() {
     // 优先检测错误事件

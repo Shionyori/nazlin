@@ -1,6 +1,6 @@
-#include "channel.h"
-#include "eventloop.h"
-#include "tcpserver.h"
+#include "core/channel.h"
+#include "core/eventloop.h"
+#include "tcp/tcpserver.h"
 #include "test_common.h"
 
 #include <unistd.h>

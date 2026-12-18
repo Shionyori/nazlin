@@ -1,7 +1,7 @@
 #pragma once
 
-#include "buffer.h"
-#include "httprequest.h"
+#include "core/buffer.h"
+#include "http/httprequest.h"
 
 class HttpContext {
 public:

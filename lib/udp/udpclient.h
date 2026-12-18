@@ -1,4 +1,6 @@
-#include "socket.h"
+#pragma once
+
+#include "socket/socket.h"
 
 class UdpClient {
 public:

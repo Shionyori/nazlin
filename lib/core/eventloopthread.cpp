@@ -1,4 +1,4 @@
-#include "eventloopthread.h"
+#include "core/eventloopthread.h"
 
 EventLoopThread::EventLoopThread(std::function<void(EventLoop*)> initCallback)
     : initCallback(std::move(initCallback)) {}

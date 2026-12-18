@@ -1,5 +1,5 @@
-#include "eventloop.h"
-#include "eventloopthread.h"
+#include "core/eventloop.h"
+#include "core/eventloopthread.h"
 #include "test_common.h"
 
 #include <atomic>

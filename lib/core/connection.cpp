@@ -1,5 +1,5 @@
-#include "connection.h"
-#include "logger.h"
+#include "core/connection.h"
+#include "base/logger.h"
 
 #include <cerrno>
 #include <sys/epoll.h>

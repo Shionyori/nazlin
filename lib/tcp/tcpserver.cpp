@@ -1,5 +1,5 @@
-#include "tcpserver.h"
-#include "logger.h"
+#include "tcp/tcpserver.h"
+#include "base/logger.h"
 
 #include <cerrno>
 #include <cstring>
@@ -7,7 +7,7 @@
 #include <iostream>
 #include <utility>
 #include <vector>
-#include "util.h"
+#include "socket/util.h"
 
 TcpServer::TcpServer(size_t numThreads)
         : mainloop(1024),

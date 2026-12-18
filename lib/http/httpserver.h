@@ -9,11 +9,11 @@
 #include <unordered_map>
 #include <atomic>
 
-#include "eventloop.h"
-#include "httpcontext.h"
-#include "httprequest.h"
-#include "httpresponse.h"
-#include "tcpserver.h"
+#include "core/eventloop.h"
+#include "http/httpcontext.h"
+#include "http/httprequest.h"
+#include "http/httpresponse.h"
+#include "tcp/tcpserver.h"
 
 struct HttpConnectionState {
     std::shared_ptr<HttpContext> context;
