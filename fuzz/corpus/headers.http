@@ -1,0 +1,6 @@
+GET / HTTP/1.1
+Host: x
+Cookie: a=1
+Cookie: b=2
+X-Empty:
+
