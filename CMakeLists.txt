@@ -10,6 +10,7 @@ option(NL_WARNINGS "Enable common compiler warnings" ON)
 option(NL_SANITIZE "Enable AddressSanitizer and UndefinedBehaviorSanitizer" OFF)
 option(NL_TSAN "Enable ThreadSanitizer" OFF)
 option(NL_BUILD_FUZZERS "Build libFuzzer targets (requires Clang)" OFF)
+option(NL_BUILD_BENCH "Build benchmark tools" OFF)
 
 if(NL_SANITIZE AND NL_TSAN)
     message(FATAL_ERROR "NL_SANITIZE and NL_TSAN cannot be enabled together")
@@ -83,6 +84,10 @@ target_link_libraries(nl-http PUBLIC nl-tcp nl-core)
 target_include_directories(nl-http PUBLIC ${NAZLIN_INCLUDE_ROOT})
 
 add_subdirectory(examples)
+
+if(NL_BUILD_BENCH)
+    add_subdirectory(bench)
+endif()
 
 if(NL_BUILD_FUZZERS)
     add_subdirectory(fuzz)
