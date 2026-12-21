@@ -5,6 +5,9 @@
 #include <cstring>
 #include <fcntl.h>
 #include <iostream>
+#include <netinet/in.h>
+#include <netinet/tcp.h>
+#include <sys/socket.h>
 #include <utility>
 #include <vector>
 #include "socket/util.h"
@@ -249,6 +252,15 @@ void TcpServer::handleAccept()
         }
 
         set_non_blocking(client.getFd()); // 设置客户端套接字为非阻塞模式
+
+        // TCP 原本默认启用 Nagle 算法，禁用后延迟显著降低
+        int nodelay = 1;
+        if (::setsockopt(client.getFd(), IPPROTO_TCP, TCP_NODELAY,
+                         &nodelay, sizeof(nodelay)) < 0)
+        {
+            LOG_WARN("tcp") << "setsockopt(TCP_NODELAY) failed: "
+                            << std::strerror(errno);
+        }
 
         int clientFd = client.getFd();
         LOG_INFO("tcp") << "New client connected: " << clientFd;
