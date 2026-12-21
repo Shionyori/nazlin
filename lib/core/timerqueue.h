@@ -51,4 +51,7 @@ private:
     TimerId nextId_ = 1;
     TimerMap timers_;
     std::unordered_map<TimerId, TimerIterator> index_;
+    bool armed_ = false;
+    Clock::time_point armedUntil_{};
+    bool inHandleRead_ = false;
 };

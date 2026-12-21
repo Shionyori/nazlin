@@ -5,6 +5,7 @@
 
 #include <cerrno>
 #include <chrono>
+#include <vector>
 
 namespace {
 
@@ -138,6 +139,69 @@ void testManyTimers()
     CHECK(calls == 100);
 }
 
+void testAddEarlierRearms()
+{
+    TimerQueue timers;
+    std::vector<int> order;
+
+    timers.runAfter(milliseconds(80), [&]() { order.push_back(2); });
+    timers.runAfter(milliseconds(10), [&]() { order.push_back(1); });
+
+    REQUIRE(waitReadable(timers.fd(), 500));
+    timers.handleRead();
+    CHECK(order.size() == 1);
+    CHECK(!order.empty() && order[0] == 1);
+
+    REQUIRE(waitReadable(timers.fd(), 500));
+    timers.handleRead();
+    CHECK(order.size() == 2);
+    CHECK(order.size() == 2 && order[1] == 2);
+}
+
+void testCancelEarliestRearms()
+{
+    TimerQueue timers;
+    int firstCalls = 0;
+    int secondCalls = 0;
+
+    const TimerQueue::TimerId first =
+        timers.runAfter(milliseconds(20), [&]() { ++firstCalls; });
+    timers.runAfter(milliseconds(60), [&]() { ++secondCalls; });
+
+    timers.cancel(first);
+    const auto start = steady_clock::now();
+
+    REQUIRE(waitReadable(timers.fd(), 500));
+    timers.handleRead();
+    const auto elapsed = std::chrono::duration_cast<milliseconds>(
+        steady_clock::now() - start).count();
+
+    CHECK(firstCalls == 0);
+    CHECK(secondCalls == 1);
+    CHECK(elapsed >= 35);
+}
+
+void testCallbackAddsTimer()
+{
+    TimerQueue timers;
+    std::vector<int> order;
+
+    timers.runAfter(milliseconds(10), [&]() {
+        order.push_back(1);
+        timers.runAfter(milliseconds(10), [&]() { order.push_back(2); });
+    });
+
+    REQUIRE(waitReadable(timers.fd(), 500));
+    timers.handleRead();
+    CHECK(order.size() == 1);
+    CHECK(!order.empty() && order[0] == 1);
+
+    REQUIRE(waitReadable(timers.fd(), 500));
+    timers.handleRead();
+    CHECK(order.size() == 2);
+    CHECK(order.size() == 2 && order[1] == 2);
+}
+
 } // namespace
 
 int main()
@@ -148,6 +212,9 @@ int main()
     testRunEveryAndSelfCancel();
     testCallbackCancelsAnother();
     testManyTimers();
+    testAddEarlierRearms();
+    testCancelEarliestRearms();
+    testCallbackAddsTimer();
 
     return testFailureCount() == 0 ? 0 : 1;
 }

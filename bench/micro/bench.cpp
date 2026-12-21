@@ -10,6 +10,7 @@
 #include <cstdlib>
 #include <string>
 #include <thread>
+#include <vector>
 
 namespace {
 
@@ -134,6 +135,25 @@ int main(int argc, char** argv) {
             const auto id = timerQueue.runAfter(std::chrono::hours(1), []() {});
             timerQueue.cancel(id);
             g_sink += id;
+        });
+    }
+
+    {
+        TimerQueue timerQueue;
+        timerQueue.runAfter(std::chrono::hours(1000), []() {});
+
+        std::vector<TimerQueue::TimerId> ids;
+        ids.reserve(32);
+        for (int i = 0; i < 32; ++i) {
+            ids.push_back(timerQueue.runAfter(std::chrono::hours(1001), []() {}));
+        }
+
+        size_t cursor = 0;
+        measure("timerqueue_refresh_non_earliest", durationMs, [&]() {
+            timerQueue.cancel(ids[cursor]);
+            ids[cursor] = timerQueue.runAfter(std::chrono::hours(1001), []() {});
+            g_sink += ids[cursor];
+            cursor = (cursor + 1) % ids.size();
         });
     }
 

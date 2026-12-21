@@ -46,30 +46,56 @@ TimerQueue::TimerId TimerQueue::addTimer(Clock::time_point expiration,
 
 void TimerQueue::armTimer()
 {
-    struct itimerspec spec{};
-
-    if (!timers_.empty())
+    if (inHandleRead_)
     {
-        const Clock::time_point now = Clock::now();
-        const Clock::time_point expiration = timers_.begin()->first;
+        return;
+    }
 
-        const auto delay = expiration > now ? expiration - now : Clock::duration::zero();
-
-        // 确保最小延迟为 1ns，避免 timerfd_settime 返回 EINVAL
-        auto ns = std::chrono::duration_cast<std::chrono::nanoseconds>(delay);
-        if (ns.count() <= 0) 
+    if (timers_.empty())
+    {
+        if (!armed_)
         {
-            ns = std::chrono::nanoseconds(1);
+            return;
         }
 
-        spec.it_value.tv_sec = static_cast<time_t>(ns.count() / 1000000000LL);
-        spec.it_value.tv_nsec = static_cast<long>(ns.count() % 1000000000LL);
+        struct itimerspec spec{};
+        if (::timerfd_settime(fd_, 0, &spec, nullptr) < 0)
+        {
+            LOG_ERROR("timer") << "timerfd_settime failed: " << std::strerror(errno);
+        }
+        armed_ = false;
+        return;
     }
+
+    const Clock::time_point expiration = timers_.begin()->first;
+    if (armed_ && armedUntil_ == expiration)
+    {
+        return;
+    }
+
+    const Clock::time_point now = Clock::now();
+    const auto delay = expiration > now ? expiration - now : Clock::duration::zero();
+
+    // 确保最小延迟为 1ns，避免 timerfd_settime 返回 EINVAL
+    auto ns = std::chrono::duration_cast<std::chrono::nanoseconds>(delay);
+    if (ns.count() <= 0)
+    {
+        ns = std::chrono::nanoseconds(1);
+    }
+
+    struct itimerspec spec{};
+    spec.it_value.tv_sec = static_cast<time_t>(ns.count() / 1000000000LL);
+    spec.it_value.tv_nsec = static_cast<long>(ns.count() % 1000000000LL);
 
     if (::timerfd_settime(fd_, 0, &spec, nullptr) < 0)
     {
         LOG_ERROR("timer") << "timerfd_settime failed: " << std::strerror(errno);
+        armed_ = false;
+        return;
     }
+
+    armed_ = true;
+    armedUntil_ = expiration;
 }
 
 TimerQueue::TimerId TimerQueue::runAfter(std::chrono::milliseconds delay, std::function<void()> callback)
@@ -124,6 +150,9 @@ void TimerQueue::handleRead()
 
     const Clock::time_point now = Clock::now();
 
+    inHandleRead_ = true;
+    armed_ = false;
+
     while (!timers_.empty() && timers_.begin()->first <= now)
     {
         auto it = timers_.begin();
@@ -161,5 +190,6 @@ void TimerQueue::handleRead()
         }
     }
 
+    inHandleRead_ = false;
     armTimer();
 }
