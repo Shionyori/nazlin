@@ -1,13 +1,11 @@
 #pragma once
 
+#include <atomic>
 #include <cstddef>
 #include <functional>
 #include <map>
 #include <memory>
-#include <mutex>
 #include <string>
-#include <unordered_map>
-#include <atomic>
 
 #include "core/eventloop.h"
 #include "http/httpcontext.h"
@@ -15,6 +13,7 @@
 #include "http/httpresponse.h"
 #include "tcp/tcpserver.h"
 
+// 每个 HTTP 连接的状态，通过 Connection::setContext 绑定到连接生命周期
 struct HttpConnectionState {
     std::shared_ptr<HttpContext> context;
     EventLoop::TimerId requestDeadlineId{0}; // 0 表示未启动
@@ -29,11 +28,6 @@ private:
     HttpCallback httpCallback_;
     std::map<std::string, HttpCallback> routeCallbacks_; // 路由回调映射，key 为路由路径
 
-    // 连接状态映射（key 为连接指针，value 为对应的 HttpConnectionState）
-    std::unordered_map<Connection*, std::shared_ptr<HttpConnectionState>> connectionStates_;
-    // 不同连接跑在各自的 ioLoop 线程，会并发访问上面的 map，必须加锁
-    std::mutex contextMutex_;
-
     std::atomic<bool> stopping_{false}; // 已进入停止流程，供响应收尾判断
 
     std::chrono::milliseconds keepAliveTimeout_{std::chrono::seconds(60)}; // 默认 60 秒
@@ -41,7 +35,6 @@ private:
 
 public:
     HttpServer(size_t threadNum = 0);
-    ~HttpServer();
 
     void setHttpCallback(const HttpCallback& cb) {
         httpCallback_ = cb;

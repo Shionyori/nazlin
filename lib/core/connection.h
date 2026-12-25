@@ -29,6 +29,11 @@ public:
     int fd() const { return this->socket.getFd(); }
     EventLoop* getLoop() const { return loop; }
 
+    // 连接级用户上下文，供上层挂载协议状态
+    void setContext(const std::shared_ptr<void>& context) { context_ = context; }
+    std::shared_ptr<void> getContext() const { return context_; }
+    void clearContext() { context_.reset(); }
+
     // 仅应在连接所属的 ioLoop 线程调用
     bool connected() const { return state == State::Connected; }
 
@@ -93,6 +98,7 @@ private:
     EventLoop* loop;
     nl::Socket socket;
     std::unique_ptr<Channel> channel;
+    std::shared_ptr<void> context_;
 
     State state;
     Buffer inputBuffer;

@@ -53,12 +53,6 @@ HttpServer::HttpServer(size_t threadNum) : server_(threadNum) {
     server_.setCloseCallback([this](Connection* conn) { onClose(conn); });
 }
 
-HttpServer::~HttpServer() {
-    // 清理连接状态
-    std::lock_guard<std::mutex> lock(contextMutex_);
-    connectionStates_.clear();
-}
-
 bool HttpServer::start(const std::string& ip, int port) {
     return server_.start(ip, port);
 }
@@ -72,10 +66,6 @@ void HttpServer::stop() {
 
     // 阻塞：等待空闲连接关闭、在途响应写完、半截请求超时强杀
     server_.stop();
-
-    // 兜底清理：被 forceClose 且没走 onClose 的连接不会自己删除状态
-    std::lock_guard<std::mutex> lock(contextMutex_);
-    connectionStates_.clear();
 }
 
 void HttpServer::onConnection(Connection* conn)
@@ -90,28 +80,16 @@ void HttpServer::onConnection(Connection* conn)
     // drain 回调会在连接自己的 ioLoop 上执行
     conn->setDrainCallback([this](Connection* c) { onDrain(c); });
 
-    // 为新连接创建状态与 HttpContext，并存储在 connectionStates_ 中
+    // 状态绑定到连接本身，后续回调都在所属 ioLoop 线程直接读取，无需加锁
     auto state = std::make_shared<HttpConnectionState>();
     state->context = std::make_shared<HttpContext>();
-
-    std::lock_guard<std::mutex> lock(contextMutex_);
-    connectionStates_[conn] = std::move(state);
+    conn->setContext(state);
 }
 
 void HttpServer::onMessage(Connection* conn, Buffer* buf) {
-    // 只在锁内取 shared_ptr，解析/业务处理放到锁外，避免长时间持锁
-    std::shared_ptr<HttpConnectionState> state;
-    {
-        std::lock_guard<std::mutex> lock(contextMutex_);
-        auto it = connectionStates_.find(conn);
-        if (it != connectionStates_.end()) {
-            state = it->second;
-        }
-    }
-
-    // 没有 state 说明这个连接已经不在 HTTP 管理下（onClose 跑在 lock 外）
-    // 不能直接 return：缓冲区里的数据不会被消费，LT 模式下 epoll 会反复回调
+    auto state = std::static_pointer_cast<HttpConnectionState>(conn->getContext());
     if (!state) {
+        // 不能直接返回：缓冲区不消费会导致 LT 模式下重复回调
         LOG_WARN("http") << "no state for connection fd " << conn->fd() << ", closing";
         conn->forceClose();
         return;
@@ -121,33 +99,21 @@ void HttpServer::onMessage(Connection* conn, Buffer* buf) {
 }
 
 void HttpServer::onClose(Connection* conn) {
-    std::shared_ptr<HttpConnectionState> state;
-    {
-        std::lock_guard<std::mutex> lock(contextMutex_);
-        auto it = connectionStates_.find(conn);
-        if (it == connectionStates_.end()) {
-            return;
-        }
-        state = it->second;
-        connectionStates_.erase(it); // 必须清理，否则内存泄漏
+    auto state = std::static_pointer_cast<HttpConnectionState>(conn->getContext());
+    if (!state) {
+        return;
     }
 
-    // onClose 在连接所属的 ioLoop 上执行，可以安全取消定时器
+    // 连接关闭时取消定时器并释放 HTTP 状态
     cancelRequestDeadline(conn, state);
+    conn->clearContext();
 }
 
 void HttpServer::onDrain(Connection* conn) {
-    // 该回调由 Connection::drain() 投递到连接自己的 ioLoop 上执行，
-    // 因此可以安全读取 inputBuffer 和 context 的解析状态
-    std::shared_ptr<HttpConnectionState> state;
-    {
-        std::lock_guard<std::mutex> lock(contextMutex_);
-        auto it = connectionStates_.find(conn);
-        if (it == connectionStates_.end()) {
-            conn->shutdown();
-            return;
-        }
-        state = it->second;
+    auto state = std::static_pointer_cast<HttpConnectionState>(conn->getContext());
+    if (!state) {
+        conn->shutdown();
+        return;
     }
 
     const std::shared_ptr<HttpContext>& context = state->context;
@@ -200,14 +166,11 @@ void HttpServer::handleRequestDeadline(Connection* conn,
 {
     state->requestDeadlineId = 0;
 
-    // 确认表里这一项仍是当前连接的状态，防止连接地址被复用后误伤新连接
+    // 确认定时器对应的仍是当前连接状态，避免连接地址复用后误伤新连接
+    auto current = std::static_pointer_cast<HttpConnectionState>(conn->getContext());
+    if (!current || current != state)
     {
-        std::lock_guard<std::mutex> lock(contextMutex_);
-        auto it = connectionStates_.find(conn);
-        if (it == connectionStates_.end() || it->second != state)
-        {
-            return;
-        }
+        return;
     }
 
     if (!conn->connected())
