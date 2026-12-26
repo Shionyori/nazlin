@@ -47,6 +47,9 @@ void EventLoopThreadPool::stop()
             thread->stop();
         }
     }
+    threads.clear();
+    loops.clear();
+    next = 0;
 }
 
 EventLoop* EventLoopThreadPool::getNextLoop()

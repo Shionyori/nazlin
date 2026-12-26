@@ -65,6 +65,11 @@ bool TcpServer::start(const std::string& ip, int port)
     if (!threadPool->start())
     {
         LOG_ERROR("tcp") << "Server start thread pool failed";
+        if (idleFd_ >= 0)
+        {
+            ::close(idleFd_);
+            idleFd_ = -1;
+        }
         serverChannel.reset();
         server.close();
         return false;
@@ -75,6 +80,11 @@ bool TcpServer::start(const std::string& ip, int port)
     {
         LOG_ERROR("tcp") << "Server add listen channel failed";
         threadPool->stop();
+        if (idleFd_ >= 0)
+        {
+            ::close(idleFd_);
+            idleFd_ = -1;
+        }
         serverChannel.reset();
         server.close();
         return false;
