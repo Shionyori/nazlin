@@ -35,9 +35,9 @@ public:
         : closeConnection_(close), statusCode_(HttpStatusCode::OK) {}
 
     void setStatusCode(HttpStatusCode code) { statusCode_ = code; }
-    void setStatusMessage(const std::string& message) { statusMessage_ = message; }
+    void setStatusMessage(const std::string& message);
     void setCloseConnection(bool on) { closeConnection_ = on; }
-    void setContentType(const std::string& contentType) { contentType_ = contentType; }
+    void setContentType(const std::string& contentType);
     void setBody(const std::string& body) { body_ = body; }
 
     bool closeConnection() const { return closeConnection_; }
@@ -45,9 +45,7 @@ public:
     HttpStatusCode statusCode() const { return statusCode_; }
     const std::string& body() const { return body_; }
 
-    void addHeader(const std::string& field, const std::string& value) {
-        headers_.emplace(field, value);
-    }
+    void addHeader(const std::string& field, const std::string& value);
 
     // 将 response 内容写入输出缓冲区
     // includeBody = false 用于 HEAD 请求：仍输出 Content-Length，但不写 body

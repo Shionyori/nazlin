@@ -32,6 +32,32 @@ void testContentLength()
     CHECK(tooLarge.contentLength() == HttpRequest::kMaxBodySize + 1);
 }
 
+void testParseContentLength()
+{
+    HttpRequest missing;
+    size_t len = 123;
+    CHECK(missing.parseContentLength(len) == HttpRequest::ContentLengthResult::Absent);
+    CHECK(len == 0);
+
+    HttpRequest valid;
+    addHeaderLine(valid, "Content-Length: 42");
+    CHECK(valid.parseContentLength(len) == HttpRequest::ContentLengthResult::Valid);
+    CHECK(len == 42);
+
+    HttpRequest invalid;
+    addHeaderLine(invalid, "Content-Length: 12x");
+    CHECK(invalid.parseContentLength(len) == HttpRequest::ContentLengthResult::Invalid);
+
+    HttpRequest tooLarge;
+    addHeaderLine(tooLarge, "Content-Length: 70000000");
+    CHECK(tooLarge.parseContentLength(len) == HttpRequest::ContentLengthResult::TooLarge);
+
+    HttpRequest duplicate;
+    addHeaderLine(duplicate, "Content-Length: 1");
+    addHeaderLine(duplicate, "Content-Length: 1");
+    CHECK(duplicate.parseContentLength(len) == HttpRequest::ContentLengthResult::Invalid);
+}
+
 void testHeaderLookup()
 {
     HttpRequest request;
@@ -117,6 +143,7 @@ void testReset()
 int main()
 {
     testContentLength();
+    testParseContentLength();
     testHeaderLookup();
     testKeepAlive();
     testDuplicateRequestHeaders();

@@ -51,7 +51,7 @@ public:
 
 private:
     bool processRequestLine(const char* begin, const char* end);
-    void processHeaders(const char* begin, const char* end);
+    bool processHeaders(const char* begin, const char* end);
     void processBody(const char* begin, const char* end);
 
     // 头部解析完、决定 body 之前检查；目前只接受 identity（等价于没有传输编码）

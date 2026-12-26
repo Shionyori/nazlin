@@ -1,6 +1,7 @@
 #include "http/httprequest.h"
 
 #include <cctype>
+#include <iterator>
 
 namespace {
 
@@ -58,29 +59,50 @@ std::vector<std::string> HttpRequest::headerValues(const std::string& field) con
     return values;
 }
 
-size_t HttpRequest::contentLength() const {
-    // 手动解析，绝不抛异常，非法值一律视为 0（没有 body）
-    auto it = headers_.find("content-length");
-    if (it == headers_.end()) {
-        return 0;
+HttpRequest::ContentLengthResult HttpRequest::parseContentLength(size_t& length) const {
+    length = 0;
+
+    const auto range = headers_.equal_range("content-length");
+    if (range.first == range.second) {
+        return ContentLengthResult::Absent;
     }
-    const std::string& value = it->second;
+    if (std::next(range.first) != range.second) {
+        return ContentLengthResult::Invalid;
+    }
+
+    const std::string& value = range.first->second;
     if (value.empty()) {
-        return 0;
+        return ContentLengthResult::Invalid;
     }
 
     size_t n = 0;
     for (char c : value) {
         if (c < '0' || c > '9') {
-            return 0;
+            return ContentLengthResult::Invalid;
         }
-        n = n * 10 + static_cast<size_t>(c - '0');
-        if (n > kMaxBodySize) {
-            // 返回一个必定大于上限的值，交给 parseRequest 判为非法请求
-            return kMaxBodySize + 1;
+        const size_t digit = static_cast<size_t>(c - '0');
+        if (n > (kMaxBodySize - digit) / 10) {
+            return ContentLengthResult::TooLarge;
         }
+        n = n * 10 + digit;
     }
-    return n;
+
+    length = n;
+    return ContentLengthResult::Valid;
+}
+
+size_t HttpRequest::contentLength() const {
+    size_t length = 0;
+    switch (parseContentLength(length)) {
+        case ContentLengthResult::Valid:
+            return length;
+        case ContentLengthResult::TooLarge:
+            return kMaxBodySize + 1;
+        case ContentLengthResult::Absent:
+        case ContentLengthResult::Invalid:
+        default:
+            return 0;
+    }
 }
 
 bool HttpRequest::isKeepAlive() const {

@@ -134,8 +134,22 @@ int main()
     expectStatus(port, largeHeaders, "HTTP/1.1 431 Request Header Fields Too Large");
 
     expectStatus(port,
-                 "POST /x HTTP/1.1\r\nContent-Length: 70000000\r\n\r\n",
+                 "POST /x HTTP/1.1\r\nHost: test\r\nContent-Length: 70000000\r\n\r\n",
                  "HTTP/1.1 413 Payload Too Large");
+
+    expectStatus(port,
+                 "GET / HTTP/1.1\r\n\r\n",
+                 "HTTP/1.1 400 Bad Request");
+
+    expectStatus(port,
+                 "POST /x HTTP/1.1\r\nHost: test\r\n"
+                 "Content-Length: 1\r\nContent-Length: 2\r\n\r\nA",
+                 "HTTP/1.1 400 Bad Request");
+
+    expectStatus(port,
+                 "POST /x HTTP/1.1\r\nHost: test\r\n"
+                 "Content-Length: abc\r\n\r\n",
+                 "HTTP/1.1 400 Bad Request");
 
     // 暂不支持 chunked：明确拒绝，避免把 chunk 字节当成下一个请求
     expectStatus(port,

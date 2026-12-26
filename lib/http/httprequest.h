@@ -22,6 +22,13 @@ public:
         HTTP_1_1,
     };
 
+    enum class ContentLengthResult {
+        Absent,
+        Valid,
+        Invalid,
+        TooLarge,
+    };
+
     // 单个请求体的最大字节数，用于防御超大 Content-Length（避免 OOM / 长时间等待）
     static constexpr size_t kMaxBodySize = 64 * 1024 * 1024; // 64 MiB
 
@@ -59,7 +66,10 @@ public:
     // 返回同名头的全部值，按插入顺序；取不到时返回空 vector
     std::vector<std::string> headerValues(const std::string& field) const;
 
-    // 解析 Content-Length，绝不抛异常（非法值返回 0，超过上限返回 kMaxBodySize + 1）
+    // 严格解析 Content-Length；重复、非法或超过上限时返回对应状态
+    ContentLengthResult parseContentLength(size_t& length) const;
+
+    // 兼容旧接口：非法值返回 0，超过上限返回 kMaxBodySize + 1
     size_t contentLength() const;
 
     bool isKeepAlive() const;

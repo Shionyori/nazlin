@@ -43,7 +43,7 @@ void testBodySplit()
     HttpContext context;
     Buffer buffer;
 
-    buffer.append("POST /echo HTTP/1.1\r\nContent-Length: 5\r\n\r\nhe");
+    buffer.append("POST /echo HTTP/1.1\r\nHost: test\r\nContent-Length: 5\r\n\r\nhe");
     CHECK(context.parseRequest(&buffer) == HttpContext::ParseResult::Ok);
     CHECK(!context.getAll());
     CHECK(context.request().body().empty());
@@ -59,8 +59,8 @@ void testPipelining()
 {
     HttpContext context;
     Buffer buffer;
-    buffer.append("GET /first HTTP/1.1\r\n\r\n"
-                  "GET /second HTTP/1.1\r\n\r\n");
+    buffer.append("GET /first HTTP/1.1\r\nHost: a\r\n\r\n"
+                  "GET /second HTTP/1.1\r\nHost: b\r\n\r\n");
 
     CHECK(context.parseRequest(&buffer) == HttpContext::ParseResult::Ok);
     CHECK(context.getAll());
@@ -77,7 +77,7 @@ void testInvalidRequestLine()
 {
     HttpContext context;
     Buffer buffer;
-    buffer.append("BOGUS / HTTP/1.1\r\n\r\n");
+    buffer.append("BOGUS / HTTP/1.1\r\nHost: test\r\n\r\n");
 
     CHECK(context.parseRequest(&buffer) == HttpContext::ParseResult::BadRequest);
     CHECK(!context.getAll());
@@ -87,7 +87,7 @@ void testBodyTooLarge()
 {
     HttpContext context;
     Buffer buffer;
-    buffer.append("POST /x HTTP/1.1\r\nContent-Length: 70000000\r\n\r\n");
+    buffer.append("POST /x HTTP/1.1\r\nHost: test\r\nContent-Length: 70000000\r\n\r\n");
 
     CHECK(context.parseRequest(&buffer) == HttpContext::ParseResult::BodyTooLarge);
 }
@@ -133,7 +133,7 @@ void testUnsupportedTransferEncoding()
     {
         HttpContext context;
         Buffer buffer;
-        buffer.append("POST /x HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\n");
+        buffer.append("POST /x HTTP/1.1\r\nHost: test\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\n");
         CHECK(context.parseRequest(&buffer) ==
               HttpContext::ParseResult::UnsupportedTransferEncoding);
     }
@@ -141,7 +141,7 @@ void testUnsupportedTransferEncoding()
     {
         HttpContext context;
         Buffer buffer;
-        buffer.append("POST /x HTTP/1.1\r\nTransfer-Encoding: gzip\r\n\r\n");
+        buffer.append("POST /x HTTP/1.1\r\nHost: test\r\nTransfer-Encoding: gzip\r\n\r\n");
         CHECK(context.parseRequest(&buffer) ==
               HttpContext::ParseResult::UnsupportedTransferEncoding);
     }
@@ -151,6 +151,7 @@ void testUnsupportedTransferEncoding()
         HttpContext context;
         Buffer buffer;
         buffer.append("POST /x HTTP/1.1\r\n"
+                      "Host: test\r\n"
                       "Transfer-Encoding: identity\r\n"
                       "Transfer-Encoding: chunked\r\n\r\n");
         CHECK(context.parseRequest(&buffer) ==
@@ -158,14 +159,120 @@ void testUnsupportedTransferEncoding()
     }
 
     {
-        // identity 视为没有传输编码，继续按 Content-Length 解析
         HttpContext context;
         Buffer buffer;
         buffer.append("POST /x HTTP/1.1\r\n"
-                      "Transfer-Encoding: identity\r\n"
-                      "Content-Length: 0\r\n\r\n");
+                      "Host: test\r\n"
+                      "Transfer-Encoding: identity\r\n\r\n");
         CHECK(context.parseRequest(&buffer) == HttpContext::ParseResult::Ok);
         CHECK(context.getAll());
+    }
+
+    {
+        // Content-Length 与 Transfer-Encoding 同时出现必须拒绝
+        HttpContext context;
+        Buffer buffer;
+        buffer.append("POST /x HTTP/1.1\r\n"
+                      "Host: test\r\n"
+                      "Transfer-Encoding: identity\r\n"
+                      "Content-Length: 0\r\n\r\n");
+        CHECK(context.parseRequest(&buffer) == HttpContext::ParseResult::BadRequest);
+    }
+}
+
+void testContentLengthValidation()
+{
+    {
+        HttpContext context;
+        Buffer buffer;
+        buffer.append("POST /x HTTP/1.1\r\nHost: test\r\n"
+                      "Content-Length: 5\r\nContent-Length: 5\r\n\r\nhello");
+        CHECK(context.parseRequest(&buffer) == HttpContext::ParseResult::BadRequest);
+    }
+    {
+        HttpContext context;
+        Buffer buffer;
+        buffer.append("POST /x HTTP/1.1\r\nHost: test\r\n"
+                      "Content-Length: 5\r\nContent-Length: 6\r\n\r\nhello");
+        CHECK(context.parseRequest(&buffer) == HttpContext::ParseResult::BadRequest);
+    }
+    {
+        HttpContext context;
+        Buffer buffer;
+        buffer.append("POST /x HTTP/1.1\r\nHost: test\r\n"
+                      "Content-Length: abc\r\n\r\n");
+        CHECK(context.parseRequest(&buffer) == HttpContext::ParseResult::BadRequest);
+    }
+    {
+        HttpContext context;
+        Buffer buffer;
+        buffer.append("POST /x HTTP/1.1\r\nHost: test\r\n"
+                      "Content-Length: \r\n\r\n");
+        CHECK(context.parseRequest(&buffer) == HttpContext::ParseResult::BadRequest);
+    }
+}
+
+void testHostValidation()
+{
+    {
+        HttpContext context;
+        Buffer buffer;
+        buffer.append("GET / HTTP/1.1\r\n\r\n");
+        CHECK(context.parseRequest(&buffer) == HttpContext::ParseResult::BadRequest);
+    }
+    {
+        HttpContext context;
+        Buffer buffer;
+        buffer.append("GET / HTTP/1.1\r\nHost: a\r\nHost: b\r\n\r\n");
+        CHECK(context.parseRequest(&buffer) == HttpContext::ParseResult::BadRequest);
+    }
+    {
+        HttpContext context;
+        Buffer buffer;
+        buffer.append("GET / HTTP/1.1\r\nHost: \r\n\r\n");
+        CHECK(context.parseRequest(&buffer) == HttpContext::ParseResult::BadRequest);
+    }
+    {
+        // HTTP/1.0 不强制要求 Host
+        HttpContext context;
+        Buffer buffer;
+        buffer.append("GET / HTTP/1.0\r\n\r\n");
+        CHECK(context.parseRequest(&buffer) == HttpContext::ParseResult::Ok);
+        CHECK(context.getAll());
+    }
+}
+
+void testMalformedHeaders()
+{
+    {
+        HttpContext context;
+        Buffer buffer;
+        buffer.append("GET / HTTP/1.1\r\nHost: test\r\nBadHeader\r\n\r\n");
+        CHECK(context.parseRequest(&buffer) == HttpContext::ParseResult::BadRequest);
+    }
+    {
+        HttpContext context;
+        Buffer buffer;
+        buffer.append("GET / HTTP/1.1\r\nHost: test\r\nBad Header: x\r\n\r\n");
+        CHECK(context.parseRequest(&buffer) == HttpContext::ParseResult::BadRequest);
+    }
+    {
+        HttpContext context;
+        Buffer buffer;
+        buffer.append("GET / HTTP/1.1\r\nHost: test\r\nX-Test : x\r\n\r\n");
+        CHECK(context.parseRequest(&buffer) == HttpContext::ParseResult::BadRequest);
+    }
+    {
+        HttpContext context;
+        Buffer buffer;
+        buffer.append("GET / HTTP/1.1\r\nHost: test\r\n folded\r\n\r\n");
+        CHECK(context.parseRequest(&buffer) == HttpContext::ParseResult::BadRequest);
+    }
+    {
+        HttpContext context;
+        Buffer buffer;
+        buffer.append("GET / HTTP/1.1\r\nHost: test\r\nX-Test: a\x01b\r\n\r\n");
+        CHECK(context.parseRequest(&buffer) == HttpContext::ParseResult::BadRequest);
     }
 }
 
@@ -173,7 +280,7 @@ void testReset()
 {
     HttpContext context;
     Buffer buffer;
-    buffer.append("GET /a HTTP/1.1\r\n\r\n");
+    buffer.append("GET /a HTTP/1.1\r\nHost: test\r\n\r\n");
 
     REQUIRE(context.parseRequest(&buffer) == HttpContext::ParseResult::Ok);
     REQUIRE(context.getAll());
@@ -197,6 +304,9 @@ int main()
     testRequestLineTooLong();
     testHeadersTooLarge();
     testUnsupportedTransferEncoding();
+    testContentLengthValidation();
+    testHostValidation();
+    testMalformedHeaders();
     testReset();
 
     return testFailureCount() == 0 ? 0 : 1;

@@ -20,6 +20,43 @@ bool isContentLength(const std::string& field) {
     return toLower(field) == "content-length";
 }
 
+bool isTokenChar(char ch) {
+    const unsigned char c = static_cast<unsigned char>(ch);
+    if (std::isalnum(c)) {
+        return true;
+    }
+    switch (c) {
+        case '!': case '#': case '$': case '%': case '&': case '\'':
+        case '*': case '+': case '-': case '.': case '^': case '_':
+        case '`': case '|': case '~':
+            return true;
+        default:
+            return false;
+    }
+}
+
+bool isValidHeaderField(const std::string& field) {
+    if (field.empty()) {
+        return false;
+    }
+    for (char c : field) {
+        if (!isTokenChar(c)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool isValidHeaderValue(const std::string& value) {
+    for (char ch : value) {
+        const unsigned char c = static_cast<unsigned char>(ch);
+        if ((c < 0x20 && c != '\t') || c == 0x7f) {
+            return false;
+        }
+    }
+    return true;
+}
+
 // RFC 1123 格式：Tue, 24 Nov 2026 12:34:56 GMT
 // 用固定英文缩写而不是 strftime("%a/%b")，避免受 locale 影响
 std::string formatHttpDate(std::time_t now)
@@ -44,6 +81,25 @@ std::string formatHttpDate(std::time_t now)
 }
 
 } // namespace
+
+void HttpResponse::setStatusMessage(const std::string& message) {
+    if (isValidHeaderValue(message)) {
+        statusMessage_ = message;
+    }
+}
+
+void HttpResponse::setContentType(const std::string& contentType) {
+    if (isValidHeaderValue(contentType)) {
+        contentType_ = contentType;
+    }
+}
+
+void HttpResponse::addHeader(const std::string& field, const std::string& value) {
+    if (!isValidHeaderField(field) || !isValidHeaderValue(value)) {
+        return;
+    }
+    headers_.emplace(field, value);
+}
 
 std::string HttpResponse::reasonPhrase() const {
     if (!statusMessage_.empty()) {

@@ -9,7 +9,7 @@ Nazlin 是一个用于学习与个人使用的 C++17 网络库。基于 Linux ep
 - 连接管理：输出背压（高低水位与硬上限），连接空闲超时
 - TCP 服务端/客户端：优雅停止，处理 EINTR、EMFILE、SIGPIPE 等常见异常
 - UDP 服务端/客户端：基础阻塞式收发封装
-- HTTP/1.1 服务器：keep-alive，请求超时（408），请求行/头部/body 上限（414/431/413），HEAD 请求，自动 Date，同名头，非 identity 的 `Transfer-Encoding` 返回 501
+- HTTP/1.1 服务器：keep-alive，请求超时（408），请求行/头部/body 上限（414/431/413），严格请求头校验（Content-Length/Host），HEAD 请求，自动 Date，同名头，非 identity 的 `Transfer-Encoding` 返回 501
 - 日志：分级 `Logger`（Debug/Info/Warn/Error），支持自定义 Sink
 - 测试：单元测试（CTest），内存/未定义行为检查（ASan/UBSan）和线程竞争检查（TSan），模糊测试（libFuzzer），HTTP 性能基准（bench）
 

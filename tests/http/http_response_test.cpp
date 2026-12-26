@@ -196,6 +196,22 @@ void testDateHeaderNoDuplicate()
     CHECK(contains(data2, "date: custom2\r\n"));
 }
 
+void testInvalidHeaderCharacters()
+{
+    HttpResponse response(/* close = */ false);
+    response.addHeader("X-Test", "ok\r\nInjected: yes");
+    response.addHeader("X-Bad\r\n", "value");
+    response.setContentType("text/plain\r\nInjected: yes");
+    response.setStatusMessage("OK\r\nInjected: yes");
+
+    const std::string data = serialize(response);
+    CHECK(!contains(data, "Injected"));
+    CHECK(!contains(data, "X-Bad"));
+    CHECK(!contains(data, "X-Test"));
+    CHECK(!contains(data, "Content-Type:"));
+    CHECK(data.rfind("HTTP/1.1 200 OK\r\n", 0) == 0);
+}
+
 void testDuplicateResponseHeaders()
 {
     HttpResponse response(/* close = */ false);
@@ -222,6 +238,7 @@ int main()
     testDateHeaderFormat();
     testDateHeaderNoDuplicate();
     testDuplicateResponseHeaders();
+    testInvalidHeaderCharacters();
 
     return testFailureCount() == 0 ? 0 : 1;
 }
