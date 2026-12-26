@@ -15,12 +15,20 @@ nl_add_test(eventloop_timer_test nl-core core/eventloop_timer_test.cpp)
 nl_add_test(eventloop_exception_test nl-core core/eventloop_exception_test.cpp)
 nl_add_test(eventloop_thread_test nl-core core/eventloop_thread_test.cpp)
 
+if(NOT NL_SANITIZE AND NOT NL_TSAN)
+    nl_add_test(eventloop_affinity_test nl-core core/eventloop_affinity_test.cpp)
+endif()
+
 nl_add_test(socket_address_test nl-socket socket/socket_address_test.cpp)
 nl_add_test(socket_connect_test nl-socket socket/socket_connect_test.cpp)
 
 nl_add_test(idle_timeout_test nl-tcp tcp/idle_timeout_test.cpp)
 nl_add_test(backpressure_test nl-tcp tcp/backpressure_test.cpp)
 nl_add_test(tcpserver_start_test nl-tcp tcp/tcpserver_start_test.cpp)
+nl_add_test(tcpserver_start_rollback_test nl-tcp tcp/tcpserver_start_rollback_test.cpp)
+target_link_options(tcpserver_start_rollback_test PRIVATE
+    "-Wl,--wrap=timerfd_create"
+    "-Wl,--wrap=epoll_ctl")
 
 nl_add_test(http_context_test nl-http http/http_context_test.cpp)
 nl_add_test(http_request_test nl-http http/http_request_test.cpp)
