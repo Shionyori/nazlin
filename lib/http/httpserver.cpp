@@ -112,16 +112,16 @@ void HttpServer::onClose(Connection* conn) {
 void HttpServer::onDrain(Connection* conn) {
     auto state = std::static_pointer_cast<HttpConnectionState>(conn->getContext());
     if (!state) {
-        conn->shutdown();
+        conn->closeAfterWrite();
         return;
     }
 
     const std::shared_ptr<HttpContext>& context = state->context;
     context->setDraining(true);
 
-    // 空闲连接（没有半截请求，也没有待处理数据），立即半关闭
+    // 空闲连接（没有半截请求，也没有待处理数据），立即关闭连接
     if (context->atRequestBoundary() && conn->inputBufferPtr()->readableBytes() == 0) {
-        conn->shutdown();
+        conn->closeAfterWrite();
     }
 
     // 否则什么也不做
@@ -190,7 +190,7 @@ void HttpServer::handleRequestDeadline(Connection* conn,
     Buffer output;
     response.appendToBuffer(&output, !head);
     conn->send(output.retrieveAsString(output.readableBytes()));
-    conn->shutdown();
+    conn->closeAfterWrite();
 }
 
 void HttpServer::handleRequest(Connection* conn,
@@ -214,7 +214,7 @@ void HttpServer::handleRequest(Connection* conn,
             Buffer output;
             response.appendToBuffer(&output, !head);
             conn->send(output.retrieveAsString(output.readableBytes()));
-            conn->shutdown();
+            conn->closeAfterWrite();
             return;
         }
 
@@ -286,7 +286,7 @@ void HttpServer::handleRequest(Connection* conn,
         context->reset(); // 重置上下文，准备解析下一个请求
 
         if (close) {
-            conn->shutdown();
+            conn->closeAfterWrite();
             return;
         }
         // 不关闭则继续循环，处理缓冲区里可能残留的下一个请求

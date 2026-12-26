@@ -66,11 +66,11 @@ void Connection::send(const std::string& data)
     });
 }
 
-void Connection::shutdown()
+void Connection::shutdownWrite()
 {
     if (loop->isInLoopThread())
     {
-        shutdownInLoop();
+        shutdownWriteInLoop();
         return;
     }
 
@@ -79,13 +79,49 @@ void Connection::shutdown()
     loop->runInLoop([weak]() {
         if (auto self = weak.lock())
         {
-            self->shutdownInLoop();
+            self->shutdownWriteInLoop();
         }
     });
 }
 
+void Connection::closeAfterWrite()
+{
+    if (loop->isInLoopThread())
+    {
+        closeAfterWriteInLoop();
+        return;
+    }
+
+    auto weak = weak_from_this();
+    loop->runInLoop([weak]() {
+        if (auto self = weak.lock())
+        {
+            self->closeAfterWriteInLoop();
+        }
+    });
+}
+
+void Connection::closeAfterWriteInLoop()
+{
+    if (state == State::Disconnected)
+    {
+        return;
+    }
+
+    closeAfterWrite_ = true;
+    if (state == State::Connected)
+    {
+        setState(State::Disconnecting);
+    }
+
+    if (outputBuffer.readableBytes() == 0)
+    {
+        forceCloseInLoop();
+    }
+}
+
 // 关闭连接全部放到在所属的 ioLoop 线程中进行，避免跨线程操作
-void Connection::shutdownInLoop()
+void Connection::shutdownWriteInLoop()
 {
     if (state != State::Connected)
     {
@@ -163,7 +199,7 @@ void Connection::drainInLoop()
         return;
     }
     // 没有注册回调时默认半关闭，等待对端读完 FIN 后退出
-    shutdownInLoop();
+    shutdownWriteInLoop();
 }
 
 void Connection::handleRead()
@@ -236,6 +272,12 @@ void Connection::handleWrite()
 
     if (outputBuffer.readableBytes() == 0)
     {
+        if (closeAfterWrite_)
+        {
+            forceCloseInLoop();
+            return;
+        }
+
         channel->setEvents(channel->getEvents() & ~EPOLLOUT);
         loop->updateChannel(channel.get());
 

@@ -156,7 +156,7 @@ void testTcpIdleStop()
     server.setConnectionCallback([&](Connection* conn) {
         if (conn->connected())
         {
-            conn->setDrainCallback([](Connection* c) { c->shutdown(); });
+            conn->setDrainCallback([](Connection* c) { c->shutdownWrite(); });
             ++connected;
         }
     });
@@ -203,7 +203,7 @@ void testTcpStuckStop()
     server.setConnectionCallback([&](Connection* conn) {
         if (conn->connected())
         {
-            conn->setDrainCallback([](Connection* c) { c->shutdown(); });
+            conn->setDrainCallback([](Connection* c) { c->shutdownWrite(); });
             ++connected;
         }
     });
@@ -241,7 +241,7 @@ void testTcpConcurrentStop()
     server.setConnectionCallback([&](Connection* conn) {
         if (conn->connected())
         {
-            conn->setDrainCallback([](Connection* c) { c->shutdown(); });
+            conn->setDrainCallback([](Connection* c) { c->shutdownWrite(); });
             ++connected;
         }
     });
@@ -294,7 +294,7 @@ void testTcpMultiConnectionStop()
     server.setConnectionCallback([&](Connection* conn) {
         if (conn->connected())
         {
-            conn->setDrainCallback([](Connection* c) { c->shutdown(); });
+            conn->setDrainCallback([](Connection* c) { c->shutdownWrite(); });
             ++connected;
         }
     });

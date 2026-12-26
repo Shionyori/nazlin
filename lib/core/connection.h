@@ -55,7 +55,9 @@ public:
     void connectEstablished();
 
     void send(const std::string& data);
-    void shutdown();
+
+    void shutdownWrite(); // 半关闭写方向，保留读方向等待对端关闭
+    void closeAfterWrite(); // 当前输出发送完后完整关闭连接
     void forceClose(); // 强制关闭连接
     void drain();      // 优雅关闭连接（等待缓冲区排空后再关闭）
 
@@ -81,7 +83,8 @@ private:
     void handleError();
 
     void sendInLoop(const char* data, size_t len);
-    void shutdownInLoop();
+    void shutdownWriteInLoop();
+    void closeAfterWriteInLoop();
     void forceCloseInLoop(); // 强制关闭连接的具体实现
     void drainInLoop();      // 优雅关闭连接的具体实现
 
@@ -101,6 +104,7 @@ private:
     std::shared_ptr<void> context_;
 
     State state;
+    bool closeAfterWrite_ = false;
     Buffer inputBuffer;
     Buffer outputBuffer;
 

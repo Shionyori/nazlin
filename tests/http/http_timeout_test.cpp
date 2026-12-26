@@ -395,6 +395,57 @@ void testDeadlineResetsPerRequest()
     CHECK(elapsed < 1000);
 }
 
+void testTimeoutClosesAfter408WhilePeerKeepsSending()
+{
+    const int port = reserveFreePort();
+    REQUIRE(port > 0);
+
+    HttpServer server(1);
+    server.setStopTimeout(milliseconds(500));
+    server.setKeepAliveTimeout(milliseconds(0));
+    server.setRequestTimeout(milliseconds(100));
+    server.addRouteCallback("/", [](const HttpRequest&, HttpResponse& response) {
+        response.setStatusCode(HttpResponse::HttpStatusCode::OK);
+        response.setBody("ok\n");
+    });
+
+    REQUIRE(server.start("127.0.0.1", port));
+    std::thread runThread([&]() { server.run(); });
+
+    const int fd = connectTo(port);
+    REQUIRE(fd >= 0);
+    setRecvTimeout(fd, 2000);
+
+    REQUIRE(sendAll(fd, "GET / HTTP/1.1\r\n"));
+    const std::string response = readHttpResponse(fd);
+    CHECK(contains(response, "HTTP/1.1 408 Request Timeout"));
+    CHECK(contains(response, "Connection: close"));
+
+    std::atomic<bool> stopSender{false};
+    std::thread sender([&]() {
+        for (int i = 0; i < 200 && !stopSender.load(); ++i)
+        {
+            if (!sendAll(fd, "X"))
+            {
+                break;
+            }
+            std::this_thread::sleep_for(milliseconds(10));
+        }
+    });
+
+    const auto begin = steady_clock::now();
+    server.stop();
+    const long elapsed =
+        std::chrono::duration_cast<milliseconds>(steady_clock::now() - begin).count();
+
+    stopSender = true;
+    sender.join();
+    ::close(fd);
+    runThread.join();
+
+    CHECK(elapsed < 300);
+}
+
 void testSlowHandlerNotKilledByIdleTimeout()
 {
     const int port = reserveFreePort();
@@ -457,6 +508,7 @@ int main()
     testCompleteRequestDoesNotTripDeadline();
     testRequestTimeoutDisabled();
     testDeadlineResetsPerRequest();
+    testTimeoutClosesAfter408WhilePeerKeepsSending();
     testSlowHandlerNotKilledByIdleTimeout();
 
     return testFailureCount() == 0 ? 0 : 1;
