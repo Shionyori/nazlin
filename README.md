@@ -39,12 +39,23 @@ cmake --build build-fuzz --target http_context_fuzz
 性能基准：
 
 ```bash
-bench/run_bench.sh http --record 20261220-baseline
-bench/run_bench.sh http --compare 20261220-baseline
-
-bench/run_bench.sh tcp --record 20261220-baseline
-bench/run_bench.sh tcp --compare 20261220-baseline
-
-bench/run_bench.sh micro --record 20261220-baseline
-bench/run_bench.sh micro --compare 20261220-baseline
+bench/run_bench.sh [http|tcp|micro] --record 20261220-baseline
+bench/run_bench.sh [http|tcp|micro] --compare 20261220-baseline
 ```
+
+## 作为依赖使用
+
+```bash
+cmake --install build --prefix /path/to/prefix
+```
+
+安装后在其它项目的 `CMakeLists.txt` 中：
+
+```cmake
+find_package(nazlin CONFIG REQUIRED)
+target_link_libraries(your_target PRIVATE nazlin::nazlin)
+```
+
+也可以按模块只链接 `nazlin::nl-core`、`nazlin::nl-tcp`、`nazlin::nl-http` 等目标，头文件安装在 `<prefix>/include/nazlin` 下。
+
+架构与线程模型设计见 [docs/architecture.md](docs/architecture.md)。
